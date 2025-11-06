@@ -4,6 +4,7 @@ const SystemdManager = require('../utils/systemd');
 const DockerManager = require('../utils/docker');
 const TunnelStateManager = require('../utils/tunnelStateManager');
 const logger = require('../utils/logger');
+const { auditTunnel, auditSystem } = require('../utils/auditLogger');
 
 class TunnelController {
   constructor() {
@@ -163,8 +164,15 @@ class TunnelController {
         await this.stateManager.disableTunnel(name);
       }
 
-      res.json({ 
-        success: true, 
+      // Audit: Log tunnel creation
+      auditTunnel.create(name, {
+        hostname,
+        port: portNum,
+        autoStart: autoStart || false
+      }, req);
+
+      res.json({
+        success: true,
         message: `Tunnel "${name}" created successfully`,
         tunnel: { name, hostname, port: portNum }
       });
@@ -209,6 +217,12 @@ class TunnelController {
 
       logger.info(`Starting tunnel: ${name}`);
       const result = await this.startTunnelInternal(name);
+
+      // Audit: Log tunnel start
+      if (result.success) {
+        auditTunnel.start(name, req);
+      }
+
       res.json(result);
 
     } catch (error) {
@@ -234,6 +248,12 @@ class TunnelController {
 
       logger.info(`Stopping tunnel: ${name}`);
       const result = await this.systemd.stopService(name);
+
+      // Audit: Log tunnel stop
+      if (result.success) {
+        auditTunnel.stop(name, req);
+      }
+
       res.json(result);
 
     } catch (error) {
@@ -288,9 +308,12 @@ class TunnelController {
       // Delete the tunnel
       await this.cloudflared.deleteTunnel(name);
 
-      res.json({ 
-        success: true, 
-        message: `Tunnel "${name}" deleted successfully${hostname ? ' (DNS route also removed)' : ''}` 
+      // Audit: Log tunnel deletion
+      auditTunnel.delete(name, req);
+
+      res.json({
+        success: true,
+        message: `Tunnel "${name}" deleted successfully${hostname ? ' (DNS route also removed)' : ''}`
       });
 
     } catch (error) {
@@ -393,6 +416,10 @@ class TunnelController {
   async installCloudflared(req, res) {
     try {
       logger.info('Installing cloudflared...');
+
+      // Audit: Log cloudflared installation
+      auditSystem.cloudflaredInstall(req);
+
       await this.cloudflared.install();
       res.json({
         success: true,
@@ -435,9 +462,12 @@ class TunnelController {
       ];
 
       // Check if command starts with any allowed command
-      const isAllowed = allowedCommands.some(allowed => 
+      const isAllowed = allowedCommands.some(allowed =>
         command.trim().toLowerCase().startsWith(allowed.toLowerCase())
       );
+
+      // Audit: Log terminal command attempt
+      auditSystem.terminalCommand(command, isAllowed, req);
 
       if (!isAllowed) {
         return res.json({
@@ -514,8 +544,11 @@ class TunnelController {
         logger.info(`Auto-start disabled for tunnel: ${name}`);
       }
 
-      res.json({ 
-        success: true, 
+      // Audit: Log auto-start toggle
+      auditTunnel.autoStartChange(name, enabled, req);
+
+      res.json({
+        success: true,
         message: `Auto-start ${enabled ? 'enabled' : 'disabled'} for tunnel "${name}"`,
         autoStart: enabled
       });

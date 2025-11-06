@@ -2,6 +2,7 @@ const session = require('express-session');
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const logger = require('../utils/logger');
+const { auditAuth } = require('../utils/auditLogger');
 
 /**
  * Authentication middleware for Cloudflare Tunnel Admin Panel
@@ -132,6 +133,9 @@ async function handleLogin(req, res) {
 
       logger.info(`User authenticated successfully: ${username}`);
 
+      // Audit: Log successful login
+      auditAuth.loginSuccess(username, req);
+
       res.json({
         success: true,
         message: 'Authentication successful',
@@ -140,6 +144,9 @@ async function handleLogin(req, res) {
     } else {
       logger.warn(`Failed login attempt for username: ${username} from IP: ${req.ip}`);
 
+      // Audit: Log failed login
+      auditAuth.loginFailed(username, 'Invalid credentials', req);
+
       res.status(401).json({
         success: false,
         error: 'Invalid username or password'
@@ -147,6 +154,10 @@ async function handleLogin(req, res) {
     }
   } catch (error) {
     logger.error('Login error:', error);
+
+    // Audit: Log failed login with error
+    auditAuth.loginFailed(username, error.message, req);
+
     res.status(500).json({
       success: false,
       error: 'An error occurred during login'
@@ -170,6 +181,9 @@ function handleLogout(req, res) {
     }
 
     logger.info(`User logged out: ${username}`);
+
+    // Audit: Log logout
+    auditAuth.logout(username, req);
 
     // Clear the session cookie
     res.clearCookie('connect.sid');
