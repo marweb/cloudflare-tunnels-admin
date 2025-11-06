@@ -5,13 +5,14 @@ const express = require('express');
 const http = require('http');
 const socketIo = require('socket.io');
 const path = require('path');
-const fs = require('fs-extra');
+const rateLimit = require('express-rate-limit');
+const logger = require('./utils/logger');
 
 // Import authentication middleware
-const { 
-  initializeSession, 
-  isAuthenticated, 
-  addSessionToViews 
+const {
+  initializeSession,
+  isAuthenticated,
+  addSessionToViews
 } = require('./middleware/auth');
 
 // Import routes
@@ -33,15 +34,13 @@ app.use(initializeSession());
 // Add session info to all views
 app.use(addSessionToViews);
 
-// Debug middleware for static files
-app.use((req, res, next) => {
-  if (req.url.startsWith('/css/') || req.url.startsWith('/js/')) {
-    console.log(`Static file request: ${req.url}`);
-    console.log(`Looking in: ${path.join(__dirname, 'public')}`);
-    console.log(`Full path: ${path.join(__dirname, 'public', req.url)}`);
-    console.log(`File exists: ${fs.existsSync(path.join(__dirname, 'public', req.url))}`);
-  }
-  next();
+// Rate limiting for authentication routes
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 5, // 5 requests per window
+  message: 'Too many login attempts, please try again later',
+  standardHeaders: true,
+  legacyHeaders: false,
 });
 
 // Static files middleware
@@ -57,29 +56,8 @@ app.use((req, res, next) => {
   next();
 });
 
-// Explicit static file routes as fallback
-app.get('/css/:file', (req, res) => {
-  const filePath = path.join(__dirname, 'public', 'css', req.params.file);
-  console.log(`Explicit CSS route: ${filePath}`);
-  if (fs.existsSync(filePath)) {
-    res.sendFile(filePath);
-  } else {
-    res.status(404).send('CSS file not found');
-  }
-});
-
-app.get('/js/:file', (req, res) => {
-  const filePath = path.join(__dirname, 'public', 'js', req.params.file);
-  console.log(`Explicit JS route: ${filePath}`);
-  if (fs.existsSync(filePath)) {
-    res.sendFile(filePath);
-  } else {
-    res.status(404).send('JS file not found');
-  }
-});
-
-// Authentication routes (public)
-app.use('/auth', authRoutes);
+// Authentication routes (public) with rate limiting
+app.use('/auth', authLimiter, authRoutes);
 
 // Protected routes (require authentication)
 app.use('/', isAuthenticated, tunnelRoutes);
@@ -87,17 +65,81 @@ app.use('/api', isAuthenticated, apiRoutes);
 
 // Socket.io connection handling
 io.on('connection', (socket) => {
-  console.log('Client connected:', socket.id);
-  
+  logger.info(`Client connected: ${socket.id}`);
+
+  // Handle tunnel log streaming
+  socket.on('start-logs', (data) => {
+    const { tunnelName } = data;
+    if (tunnelName) {
+      const TunnelController = require('./controllers/tunnelController');
+      const controller = new TunnelController();
+      controller.streamTunnelLogs(socket, tunnelName);
+    }
+  });
+
+  // Terminal WebSocket handling
+  const WebTerminal = require('./utils/terminal');
+  let terminal = null;
+
+  socket.on('terminal-start', () => {
+    if (terminal) {
+      terminal.kill();
+    }
+    terminal = new WebTerminal(socket);
+    terminal.start();
+  });
+
+  socket.on('terminal-input', (data) => {
+    if (terminal) {
+      terminal.sendInput(data.input);
+    }
+  });
+
+  socket.on('terminal-resize', (data) => {
+    if (terminal) {
+      terminal.resize(data.cols, data.rows);
+    }
+  });
+
+  socket.on('terminal-auth', () => {
+    if (terminal) {
+      terminal.authenticateCloudflared();
+    }
+  });
+
+  socket.on('terminal-kill', () => {
+    if (terminal) {
+      terminal.kill();
+      terminal = null;
+    }
+  });
+
   socket.on('disconnect', () => {
-    console.log('Client disconnected:', socket.id);
+    logger.info(`Client disconnected: ${socket.id}`);
+    if (terminal) {
+      terminal.kill();
+      terminal = null;
+    }
   });
 });
 
 // Error handling middleware
 app.use((err, req, res, next) => {
-  console.error(err.stack);
-  res.status(500).json({ error: 'Something went wrong!' });
+  logger.error('Unhandled error:', {
+    error: err.message,
+    stack: err.stack,
+    url: req.url,
+    method: req.method
+  });
+
+  // Don't leak error details in production
+  const isDevelopment = process.env.NODE_ENV !== 'production';
+
+  res.status(err.status || 500).json({
+    success: false,
+    error: isDevelopment ? err.message : 'Internal server error',
+    ...(isDevelopment && { stack: err.stack })
+  });
 });
 
 // 404 handler
@@ -107,8 +149,9 @@ app.use((req, res) => {
 
 const PORT = process.env.PORT || 3033;
 server.listen(PORT, () => {
-  console.log(`Cloudflare Tunnel Admin Panel running on port ${PORT}`);
-  console.log(`Access the panel at: http://localhost:${PORT}`);
+  logger.info(`Cloudflare Tunnel Admin Panel running on port ${PORT}`);
+  logger.info(`Access the panel at: http://localhost:${PORT}`);
+  logger.info(`Environment: ${process.env.NODE_ENV || 'development'}`);
 });
 
 module.exports = { app, io };
