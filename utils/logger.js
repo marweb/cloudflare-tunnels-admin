@@ -22,6 +22,9 @@ const consoleFormat = winston.format.combine(
   })
 );
 
+// Default log directory
+const LOG_DIR = process.env.LOG_DIR || '/var/log/cloudflare-tunnel-admin';
+
 // Create logger instance
 const logger = winston.createLogger({
   level: process.env.LOG_LEVEL || 'info',
@@ -34,12 +37,16 @@ const logger = winston.createLogger({
     }),
     // Write all logs with level 'error' and below to error.log
     new winston.transports.File({
-      filename: path.join(process.env.LOG_DIR || '/home/appuser/logs', 'error.log'),
-      level: 'error'
+      filename: path.join(LOG_DIR, 'error.log'),
+      level: 'error',
+      maxsize: 10485760, // 10MB
+      maxFiles: 5
     }),
     // Write all logs to combined.log
     new winston.transports.File({
-      filename: path.join(process.env.LOG_DIR || '/home/appuser/logs', 'combined.log')
+      filename: path.join(LOG_DIR, 'combined.log'),
+      maxsize: 10485760, // 10MB
+      maxFiles: 10
     })
   ]
 });

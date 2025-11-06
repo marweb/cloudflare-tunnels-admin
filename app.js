@@ -25,6 +25,7 @@ const {
 const tunnelRoutes = require('./routes/tunnels');
 const apiRoutes = require('./routes/api');
 const authRoutes = require('./routes/auth');
+const logsRoutes = require('./routes/logs');
 
 const app = express();
 const server = http.createServer(app);
@@ -171,6 +172,7 @@ app.use('/auth', authLimiter, authRoutes);
 // Protected routes (require authentication)
 app.use('/', isAuthenticated, tunnelRoutes);
 app.use('/api', isAuthenticated, apiLimiter, apiRoutes);
+app.use('/logs', isAuthenticated, logsRoutes);
 
 // Socket.io connection handling
 io.on('connection', (socket) => {
@@ -223,11 +225,53 @@ io.on('connection', (socket) => {
     }
   });
 
+  // Real-time log streaming
+  const logMonitor = require('./utils/logMonitor');
+  let logStream = null;
+
+  socket.on('stream-log', (data) => {
+    const { category, name } = data;
+
+    if (logStream) {
+      logStream.kill();
+    }
+
+    // Find the log file
+    logMonitor.getAvailableLogFiles().then(files => {
+      const logFile = files.find(
+        log => log.category === category && log.name === name
+      );
+
+      if (logFile) {
+        logStream = logMonitor.streamLog(logFile.path, (error, line) => {
+          if (error) {
+            socket.emit('log-stream-error', { error: error.message });
+          } else {
+            socket.emit('log-stream-data', { line });
+          }
+        });
+      } else {
+        socket.emit('log-stream-error', { error: 'Log file not found' });
+      }
+    });
+  });
+
+  socket.on('stop-stream-log', () => {
+    if (logStream) {
+      logStream.kill();
+      logStream = null;
+    }
+  });
+
   socket.on('disconnect', () => {
     logger.info(`Client disconnected: ${socket.id}`);
     if (terminal) {
       terminal.kill();
       terminal = null;
+    }
+    if (logStream) {
+      logStream.kill();
+      logStream = null;
     }
   });
 });
