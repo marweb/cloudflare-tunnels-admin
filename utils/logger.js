@@ -23,11 +23,19 @@ const consoleFormat = winston.format.combine(
   })
 );
 
-// Default log directory (use writable project-local path when not provided)
+// Default log directories (use writable project-local path when not provided)
 const LOG_DIR = process.env.LOG_DIR || path.join(process.cwd(), 'logs');
+const AUDIT_LOG_DIR = process.env.AUDIT_LOG_DIR || path.join(LOG_DIR, 'audit');
 
-// Ensure log directory exists before initializing transports
+// Ensure log directories exist before initializing transports
 fs.ensureDirSync(LOG_DIR);
+fs.ensureDirSync(AUDIT_LOG_DIR);
+
+// Surface the resolved paths in stdout once per process to aid deployments
+if (!process.env.SUPPRESS_LOG_PATH_INFO) {
+  console.info(`[logging] LOG_DIR resolved to: ${LOG_DIR}`);
+  console.info(`[logging] AUDIT_LOG_DIR resolved to: ${AUDIT_LOG_DIR}`);
+}
 
 // Create logger instance
 const logger = winston.createLogger({
@@ -59,5 +67,8 @@ const logger = winston.createLogger({
 if (process.env.NODE_ENV !== 'production') {
   logger.level = 'debug';
 }
+
+logger.LOG_DIR = LOG_DIR;
+logger.AUDIT_LOG_DIR = AUDIT_LOG_DIR;
 
 module.exports = logger;

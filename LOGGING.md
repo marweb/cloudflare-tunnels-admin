@@ -19,7 +19,7 @@ This document describes the comprehensive logging system implemented in the Clou
 ## Overview
 
 The logging system provides:
-- **Centralized Logging**: All logs in `/var/log/cloudflare-tunnel-admin`
+- **Centralized Logging**: All logs default to a writable `./logs` folder in the project root (or `LOG_DIR` if set) that is created automatically at startup
 - **Categorized Logs**: Application, Audit, and Tunnel logs
 - **Web Interface**: View, search, and stream logs in real-time
 - **Auto-Rotation**: 10MB max file size with retention
@@ -30,7 +30,7 @@ The logging system provides:
 ## Log Directory Structure
 
 ```
-/var/log/cloudflare-tunnel-admin/
+./logs/
 ├── combined.log          # All application logs
 ├── error.log             # Error-level logs only
 ├── audit/
@@ -41,11 +41,11 @@ The logging system provides:
     └── cloudflared-tunnel2.log
 ```
 
-### Directory Permissions
+### Directory Creation
 
-- **Owner**: `appuser:appuser`
-- **Permissions**: `755` (rwxr-xr-x)
-- **Created automatically** during Docker container build
+- The application **automatically creates** the default log directories (`LOG_DIR` and `AUDIT_LOG_DIR`) on startup.
+- A startup message prints the resolved paths (e.g., `LOG_DIR resolved to: /app/logs`) unless `SUPPRESS_LOG_PATH_INFO` is set.
+- You can override locations with the `LOG_DIR` and `AUDIT_LOG_DIR` environment variables.
 
 ---
 
@@ -53,7 +53,7 @@ The logging system provides:
 
 ### 1. Application Logs
 
-**Location**: `/var/log/cloudflare-tunnel-admin/combined.log`
+**Location**: `$LOG_DIR/combined.log` (default: `<project_root>/logs/combined.log`)
 
 **Contains**:
 - Application startup/shutdown
@@ -74,7 +74,7 @@ The logging system provides:
 
 ### 2. Error Logs
 
-**Location**: `/var/log/cloudflare-tunnel-admin/error.log`
+**Location**: `$LOG_DIR/error.log` (default: `<project_root>/logs/error.log`)
 
 **Contains**:
 - Application errors
@@ -86,7 +86,7 @@ The logging system provides:
 
 ### 3. Audit Logs
 
-**Location**: `/var/log/cloudflare-tunnel-admin/audit/audit.log`
+**Location**: `$AUDIT_LOG_DIR/audit.log` (default: `<project_root>/logs/audit/audit.log`)
 
 **Contains**:
 - Authentication events
@@ -117,7 +117,7 @@ The logging system provides:
 
 ### 4. Security Logs
 
-**Location**: `/var/log/cloudflare-tunnel-admin/audit/security.log`
+**Location**: `$AUDIT_LOG_DIR/security.log` (default: `<project_root>/logs/audit/security.log`)
 
 **Contains**:
 - Failed login attempts
@@ -131,7 +131,7 @@ The logging system provides:
 
 ### 5. Tunnel Logs
 
-**Location**: `/var/log/cloudflare-tunnel-admin/cloudflared/cloudflared-{tunnelname}.log`
+**Location**: `$LOG_DIR/cloudflared/cloudflared-{tunnelname}.log` (default: `<project_root>/logs/cloudflared/cloudflared-{tunnelname}.log`)
 
 **Contains**:
 - Cloudflared daemon output
@@ -228,15 +228,7 @@ npm restart
 
 ### Dockerfile Configuration
 
-The Dockerfile automatically creates log directories:
-
-```dockerfile
-# Create log directories
-RUN mkdir -p /var/log/cloudflare-tunnel-admin/audit \
-    && mkdir -p /var/log/cloudflare-tunnel-admin/cloudflared \
-    && chmod -R 755 /var/log/cloudflare-tunnel-admin \
-    && chown -R appuser:appuser /var/log/cloudflare-tunnel-admin
-```
+The app no longer requires privileged directories. The default `LOG_DIR` (`/app/logs` inside the container) is created automatically on startup, so the Dockerfile does not need to pre-create `/var/log/*` folders.
 
 ### Docker Compose Volume Mounting
 
@@ -247,10 +239,10 @@ services:
   tunnel-admin:
     image: cloudflare-tunnel-admin
     volumes:
-      # Mount logs directory to host
-      - ./logs:/var/log/cloudflare-tunnel-admin
+      # Persist logs outside the container
+      - ./logs:/app/logs
     environment:
-      - LOG_DIR=/var/log/cloudflare-tunnel-admin
+      - LOG_DIR=/app/logs
 ```
 
 ### Accessing Logs from Host
@@ -430,11 +422,11 @@ Check logs daily for:
 
 Monitor disk space:
 ```bash
-# Check log directory size
-du -sh /var/log/cloudflare-tunnel-admin
+# Check log directory size (defaults to ./logs when LOG_DIR is unset)
+du -sh "${LOG_DIR:-$(pwd)/logs}"
 
 # Find large log files
-find /var/log/cloudflare-tunnel-admin -type f -size +10M
+find "${LOG_DIR:-$(pwd)/logs}" -type f -size +10M
 
 # Clean old logs
 node -e "require('./utils/logMonitor').cleanupOldLogs(30)"
@@ -459,10 +451,10 @@ Set up alerts for:
 Regular log backups:
 ```bash
 # Backup logs
-tar -czf logs-backup-$(date +%Y%m%d).tar.gz /var/log/cloudflare-tunnel-admin
+tar -czf logs-backup-$(date +%Y%m%d).tar.gz "${LOG_DIR:-$(pwd)/logs}"
 
 # Archive old logs
-find /var/log/cloudflare-tunnel-admin -name "*.log.*" -mtime +7 -exec gzip {} \;
+find "${LOG_DIR:-$(pwd)/logs}" -name "*.log.*" -mtime +7 -exec gzip {} \;
 ```
 
 ### 7. **Performance**
@@ -480,7 +472,7 @@ find /var/log/cloudflare-tunnel-admin -name "*.log.*" -mtime +7 -exec gzip {} \;
 
 1. Check directory permissions:
 ```bash
-ls -la /var/log/cloudflare-tunnel-admin
+ls -la "${LOG_DIR:-$(pwd)/logs}"
 ```
 
 2. Verify environment variables:
@@ -529,7 +521,7 @@ curl -I http://localhost:3033/logs
 Navigate to /logs → View combined.log → Search "error"
 
 # Via command line
-grep -i "error" /var/log/cloudflare-tunnel-admin/combined.log | tail -n 50
+grep -i "error" "${LOG_DIR:-$(pwd)/logs}/combined.log" | tail -n 50
 
 # Via API
 curl -X POST http://localhost:3033/logs/api/search \
@@ -541,23 +533,23 @@ curl -X POST http://localhost:3033/logs/api/search \
 
 ```bash
 # View security log
-tail -f /var/log/cloudflare-tunnel-admin/audit/security.log
+tail -f "${AUDIT_LOG_DIR:-${LOG_DIR:-$(pwd)/logs}/audit}/security.log"
 
 # Count failed logins
-grep "auth.login.failed" /var/log/cloudflare-tunnel-admin/audit/audit.log | wc -l
+grep "auth.login.failed" "${AUDIT_LOG_DIR:-${LOG_DIR:-$(pwd)/logs}/audit}/audit.log" | wc -l
 
 # Find XSS attempts
-grep "security.xss" /var/log/cloudflare-tunnel-admin/audit/audit.log | jq
+grep "security.xss" "${AUDIT_LOG_DIR:-${LOG_DIR:-$(pwd)/logs}/audit}/audit.log" | jq
 ```
 
 ### Analyzing Tunnel Issues
 
 ```bash
 # View specific tunnel log
-tail -f /var/log/cloudflare-tunnel-admin/cloudflared/cloudflared-mytunnel.log
+tail -f "${LOG_DIR:-$(pwd)/logs}/cloudflared/cloudflared-mytunnel.log"
 
 # Check for connection errors
-grep -i "error\|failed" /var/log/cloudflare-tunnel-admin/cloudflared/*.log
+grep -i "error\|failed" "${LOG_DIR:-$(pwd)/logs}/cloudflared"/*.log
 ```
 
 ---
