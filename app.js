@@ -38,12 +38,12 @@ const io = socketIo(server);
 app.use(helmet({
   contentSecurityPolicy: {
     directives: {
-      defaultSrc: ["'self'"],
-      scriptSrc: ["'self'", "'unsafe-inline'"], // Allow inline scripts for EJS
-      styleSrc: ["'self'", "'unsafe-inline'"], // Allow inline styles
+      defaultSrc: ["'self'", 'https:'],
+      scriptSrc: ["'self'", "'unsafe-inline'", 'https:'], // Allow inline scripts for EJS and trusted CDNs
+      styleSrc: ["'self'", "'unsafe-inline'", 'https:'], // Allow inline styles and trusted CDN stylesheets
       imgSrc: ["'self'", "data:", "https:"],
-      connectSrc: ["'self'", "ws:", "wss:"], // Allow WebSocket connections
-      fontSrc: ["'self'"],
+      connectSrc: ["'self'", "ws:", "wss:", 'https:'], // Allow WebSocket connections and HTTPS APIs
+      fontSrc: ["'self'", 'https:', 'data:'],
       objectSrc: ["'none'"],
       mediaSrc: ["'self'"],
       frameSrc: ["'none'"]
@@ -54,7 +54,10 @@ app.use(helmet({
     includeSubDomains: true,
     preload: true
   },
-  referrerPolicy: { policy: 'strict-origin-when-cross-origin' }
+  referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+  // Disable opener/agent clustering headers when served from non-trustworthy HTTP origins to avoid browser warnings
+  crossOriginOpenerPolicy: false,
+  originAgentCluster: false
 }));
 
 // Security: XSS Clean - Sanitize user input
