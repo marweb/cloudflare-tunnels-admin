@@ -147,6 +147,21 @@
             // Focus on username field
             document.getElementById('username').focus();
             
+            function buildLoginUrls() {
+                const host = window.location.host;
+                const isHttps = window.location.protocol === 'https:';
+                const primaryProtocol = isHttps ? 'https:' : 'http:';
+                const urls = [`${primaryProtocol}//${host}/auth/login`];
+
+                // When browsers or networks automatically upgrade to HTTPS but the
+                // backend isn't serving TLS, fall back to HTTP to avoid SSL errors.
+                if (isHttps) {
+                    urls.push(`http://${host}/auth/login`);
+                }
+
+                return urls;
+            }
+
             // Handle form submission
             loginForm.addEventListener('submit', async function(e) {
                 e.preventDefault();
@@ -164,16 +179,31 @@
                 clearAlerts();
                 
                 try {
-                    const response = await fetch('/auth/login', {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'CSRF-Token': '<%= csrfToken %>'
-                        },
-                        body: JSON.stringify(credentials)
-                    });
-                    
-                    const result = await response.json();
+                    const loginUrls = buildLoginUrls();
+                    let result = null;
+                    let lastError = null;
+
+                    for (const url of loginUrls) {
+                        try {
+                            const response = await fetch(url, {
+                                method: 'POST',
+                                headers: {
+                                    'Content-Type': 'application/json',
+                                    'CSRF-Token': '<%= csrfToken %>'
+                                },
+                                body: JSON.stringify(credentials)
+                            });
+
+                            result = await response.json();
+                            break;
+                        } catch (error) {
+                            lastError = error;
+                        }
+                    }
+
+                    if (!result) {
+                        throw lastError || new Error('Login request failed');
+                    }
                     
                     if (result.success) {
                         showAlert('success', "✅ <%= t('login.success') %>");
