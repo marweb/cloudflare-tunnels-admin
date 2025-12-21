@@ -148,18 +148,16 @@
             // Focus on username field
             document.getElementById('username').focus();
             
-            const isHttps = window.location.protocol === 'https:';
-
             function buildLoginUrls() {
-                const primary = new URL('/auth/login', window.location.origin);
-                const urls = [primary.toString()];
+                const host = window.location.host;
+                const isHttps = window.location.protocol === 'https:';
+                const primaryProtocol = isHttps ? 'https:' : 'http:';
+                const urls = [`${primaryProtocol}//${host}/auth/login`];
 
                 // When browsers or networks automatically upgrade to HTTPS but the
                 // backend isn't serving TLS, fall back to HTTP to avoid SSL errors.
                 if (isHttps) {
-                    const httpFallback = new URL(primary);
-                    httpFallback.protocol = 'http:';
-                    urls.push(httpFallback.toString());
+                    urls.push(`http://${host}/auth/login`);
                 }
 
                 return urls;
