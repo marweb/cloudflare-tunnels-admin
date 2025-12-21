@@ -59,6 +59,17 @@ RUN mkdir -p /etc/cloudflared \
     && chmod 755 /etc/cloudflared \
     && chmod 755 /etc/systemd/system
 
+# Create log directories for the application
+# Main log directory structure:
+# /var/log/cloudflare-tunnel-admin/
+# ├── audit/           (audit logs)
+# ├── cloudflared/     (cloudflared tunnel logs)
+# ├── error.log        (application errors)
+# └── combined.log     (all application logs)
+RUN mkdir -p /var/log/cloudflare-tunnel-admin/audit \
+    && mkdir -p /var/log/cloudflare-tunnel-admin/cloudflared \
+    && chmod -R 755 /var/log/cloudflare-tunnel-admin
+
 # Create a non-root user for the app but with sudo privileges
 RUN useradd -m -s /bin/bash appuser \
     && usermod -aG sudo appuser \
@@ -66,6 +77,9 @@ RUN useradd -m -s /bin/bash appuser \
 
 # Change ownership of app directory
 RUN chown -R appuser:appuser /app
+
+# Set ownership of log directories to appuser
+RUN chown -R appuser:appuser /var/log/cloudflare-tunnel-admin
 
 # Create and set permissions for appuser .cloudflared directory
 RUN mkdir -p /home/appuser/.cloudflared \

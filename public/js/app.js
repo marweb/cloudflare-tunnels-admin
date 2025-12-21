@@ -18,6 +18,20 @@ if (loadingModalElement) {
     loadingModal = new bootstrap.Modal(loadingModalElement);
 }
 
+function formatText(text, values) {
+    if (!values || typeof text !== 'string') return text;
+    return Object.keys(values).reduce((acc, key) => acc.replace(new RegExp(`{${key}}`, 'g'), values[key]), text);
+}
+
+function getText(path, values) {
+    const source = window.appText || {};
+    const value = path.split('.').reduce((obj, key) => obj && obj[key], source);
+    if (typeof value === 'string') {
+        return formatText(value, values);
+    }
+    return path;
+}
+
 // Helper functions for safe modal operations
 function showLoadingModal(text) {
     const loadingText = document.getElementById('loadingText');
@@ -76,7 +90,7 @@ function initializeSocketListeners() {
     });
 
     socket.on('log-error', function(data) {
-        showAlert('danger', 'Log Error: ' + data.error);
+        showAlert('danger', `${getText('errors.logError')}: ${data.error}`);
     });
 }
 
@@ -132,12 +146,12 @@ async function handleCreateTunnel(event) {
 
     // Validate required fields
     if (!data.name || !data.hostname || !data.port) {
-        showAlert('danger', 'Please fill in all required fields');
+        showAlert('danger', getText('alerts.requiredFields'));
         return;
     }
 
     // Show loading modal
-    showLoadingModal('Creating tunnel...');
+    showLoadingModal(getText('loading.createTunnel'));
 
     try {
         const response = await fetch('/api/tunnels', {
@@ -164,11 +178,11 @@ async function handleCreateTunnel(event) {
             // Reload page to show new tunnel
             setTimeout(() => window.location.reload(), 1000);
         } else {
-            showAlert('danger', result.error || 'Failed to create tunnel');
+            showAlert('danger', result.error || getText('errors.createTunnel'));
         }
     } catch (error) {
         console.error('Error creating tunnel:', error);
-        showAlert('danger', 'Failed to create tunnel: ' + error.message);
+        showAlert('danger', `${getText('errors.createTunnel')}: ${error.message}`);
     } finally {
         hideLoadingModal();
     }
@@ -176,7 +190,7 @@ async function handleCreateTunnel(event) {
 
 // Start tunnel
 async function startTunnel(name) {
-    showLoadingModal(`Starting tunnel ${name}...`);
+    showLoadingModal(getText('loading.startTunnel', { name }));
 
     try {
         const response = await fetch(`/api/tunnels/${name}/start`, {
@@ -189,11 +203,36 @@ async function startTunnel(name) {
             showAlert('success', result.message);
             setTimeout(() => window.location.reload(), 1000);
         } else {
-            showAlert('danger', result.error || 'Failed to start tunnel');
+            showAlert('danger', result.error || getText('errors.startTunnel'));
         }
     } catch (error) {
         console.error('Error starting tunnel:', error);
-        showAlert('danger', 'Failed to start tunnel: ' + error.message);
+        showAlert('danger', `${getText('errors.startTunnel')}: ${error.message}`);
+    } finally {
+        hideLoadingModal();
+    }
+}
+
+// Restart tunnel
+async function restartTunnel(name) {
+    showLoadingModal(getText('loading.restartTunnel', { name }));
+
+    try {
+        const response = await fetch(`/api/tunnels/${name}/restart`, {
+            method: 'POST'
+        });
+
+        const result = await response.json();
+
+        if (result.success) {
+            showAlert('success', result.message);
+            setTimeout(() => window.location.reload(), 1000);
+        } else {
+            showAlert('danger', result.error || getText('errors.restartTunnel'));
+        }
+    } catch (error) {
+        console.error('Error restarting tunnel:', error);
+        showAlert('danger', `${getText('errors.restartTunnel')}: ${error.message}`);
     } finally {
         hideLoadingModal();
     }
@@ -203,7 +242,7 @@ async function startTunnel(name) {
 async function stopTunnel(name) {
     const loadingText = document.getElementById('loadingText');
     if (loadingText) {
-        loadingText.textContent = `Stopping tunnel ${name}...`;
+        loadingText.textContent = getText('loading.stopTunnel', { name });
     }
     if (loadingModal) {
         loadingModal.show();
@@ -220,11 +259,11 @@ async function stopTunnel(name) {
             showAlert('success', result.message);
             setTimeout(() => window.location.reload(), 1000);
         } else {
-            showAlert('danger', result.error || 'Failed to stop tunnel');
+            showAlert('danger', result.error || getText('errors.stopTunnel'));
         }
     } catch (error) {
         console.error('Error stopping tunnel:', error);
-        showAlert('danger', 'Failed to stop tunnel: ' + error.message);
+        showAlert('danger', `${getText('errors.stopTunnel')}: ${error.message}`);
     } finally {
         loadingModal.hide();
     }
@@ -233,7 +272,7 @@ async function stopTunnel(name) {
 // Toggle auto-start for tunnel
 async function toggleAutoStart(name, enabled) {
     try {
-        console.log(`🔄 Toggling auto-start for ${name}: ${enabled}`);
+    console.log(`🔄 ${getText('dashboard.autoStart')} ${name}: ${enabled}`);
         
         const response = await fetch(`/api/tunnels/${name}/autostart`, {
             method: 'POST',
@@ -254,7 +293,7 @@ async function toggleAutoStart(name, enabled) {
             if (toggle) {
                 toggle.checked = !enabled;
             }
-            showAlert('danger', result.error || 'Failed to toggle auto-start');
+            showAlert('danger', result.error || getText('errors.toggleAutoStart'));
         }
     } catch (error) {
         console.error('Toggle auto-start error:', error);
@@ -264,17 +303,17 @@ async function toggleAutoStart(name, enabled) {
         if (toggle) {
             toggle.checked = !enabled;
         }
-        showAlert('danger', 'Error toggling auto-start: ' + error.message);
+        showAlert('danger', `${getText('errors.toggleAutoStart')}: ${error.message}`);
     }
 }
 
 // Delete tunnel
 async function deleteTunnel(name) {
-    if (!confirm(`Are you sure you want to delete tunnel "${name}"? This action cannot be undone.`)) {
+    if (!confirm(getText('confirm.deleteTunnel', { name }))) {
         return;
     }
 
-    document.getElementById('loadingText').textContent = `Deleting tunnel ${name}...`;
+    document.getElementById('loadingText').textContent = getText('loading.deleteTunnel', { name });
     loadingModal.show();
 
     try {
@@ -288,11 +327,11 @@ async function deleteTunnel(name) {
             showAlert('success', result.message);
             setTimeout(() => window.location.reload(), 1000);
         } else {
-            showAlert('danger', result.error || 'Failed to delete tunnel');
+            showAlert('danger', result.error || getText('errors.deleteTunnel'));
         }
     } catch (error) {
         console.error('Error deleting tunnel:', error);
-        showAlert('danger', 'Failed to delete tunnel: ' + error.message);
+        showAlert('danger', `${getText('errors.deleteTunnel')}: ${error.message}`);
     } finally {
         loadingModal.hide();
     }
@@ -305,7 +344,7 @@ function viewLogs(name) {
 
 // Install cloudflared
 async function installCloudflared() {
-    document.getElementById('loadingText').textContent = 'Installing cloudflared...';
+    document.getElementById('loadingText').textContent = getText('loading.installCloudflared');
     loadingModal.show();
 
     try {
@@ -319,11 +358,11 @@ async function installCloudflared() {
             showAlert('success', result.message);
             setTimeout(() => window.location.reload(), 2000);
         } else {
-            showAlert('danger', result.error || 'Failed to install cloudflared');
+            showAlert('danger', result.error || getText('errors.installCloudflared'));
         }
     } catch (error) {
         console.error('Error installing cloudflared:', error);
-        showAlert('danger', 'Failed to install cloudflared: ' + error.message);
+        showAlert('danger', `${getText('errors.installCloudflared')}: ${error.message}`);
     } finally {
         loadingModal.hide();
     }
@@ -352,7 +391,7 @@ function toggleLogStream() {
     if (!logStreaming) {
         // Start streaming
         logStreaming = true;
-        toggleButton.innerHTML = '<i class="bi bi-stop-circle"></i> Stop Live Logs';
+        toggleButton.innerHTML = `<i class="bi bi-stop-circle"></i> ${getText('logs.stop')}`;
         toggleButton.classList.remove('btn-outline-primary');
         toggleButton.classList.add('btn-outline-danger');
         
@@ -369,8 +408,8 @@ function toggleLogStream() {
 function stopLogStream() {
     logStreaming = false;
     const toggleButton = document.getElementById('toggleLogs');
-    
-    toggleButton.innerHTML = '<i class="bi bi-play-circle"></i> Start Live Logs';
+
+    toggleButton.innerHTML = `<i class="bi bi-play-circle"></i> ${getText('logs.start')}`;
     toggleButton.classList.remove('btn-outline-danger');
     toggleButton.classList.add('btn-outline-primary');
     
@@ -450,15 +489,15 @@ function updateConnectionStatus(status) {
     switch (status) {
         case 'connected':
             statusElement.classList.add('alert-success');
-            statusText.innerHTML = '<i class="bi bi-check-circle"></i> Connected - Live logs active';
+            statusText.innerHTML = `<i class="bi bi-check-circle"></i> ${getText('logs.connection.connected')}`;
             break;
         case 'connecting':
             statusElement.classList.add('alert-warning');
-            statusText.innerHTML = '<i class="bi bi-arrow-clockwise"></i> Loading logs...';
+            statusText.innerHTML = `<i class="bi bi-arrow-clockwise"></i> ${getText('logs.connection.connecting')}`;
             break;
         case 'disconnected':
             statusElement.classList.add('alert-secondary');
-            statusText.innerHTML = '<i class="bi bi-x-circle"></i> Disconnected';
+            statusText.innerHTML = `<i class="bi bi-x-circle"></i> ${getText('logs.connection.disconnected')}`;
             break;
     }
 }
@@ -468,7 +507,7 @@ function updateLastUpdateTime() {
     const lastUpdate = document.getElementById('lastUpdate');
     if (lastUpdate) {
         const now = new Date();
-        lastUpdate.textContent = `Updated: ${now.toLocaleTimeString()}`;
+        lastUpdate.textContent = `${getText('logs.lastUpdate')} ${now.toLocaleTimeString()}`;
     }
 }
 
@@ -489,6 +528,6 @@ function clearLogs() {
 function updateLogCount() {
     const logCount = document.getElementById('logCount');
     if (logCount) {
-        logCount.textContent = `${logLineCount} lines`;
+        logCount.textContent = getText('logs.linesLabel', { count: logLineCount });
     }
 }

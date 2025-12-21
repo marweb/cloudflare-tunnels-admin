@@ -30,6 +30,11 @@ Se ha implementado un sistema robusto de auto-start que incluye:
 - **Sistema en Background**: Funciona como daemon independiente
 - **Monitoreo Continuo**: Mantiene túneles activos 24/7
 
+### 3b. **Servicio de Sistema (host Linux)** (`utils/startupService.js` + `scripts/tunnel-autostart.js`)
+- **Detección de SO**: Identifica la plataforma y disponibilidad de systemd
+- **Servicio systemd dedicado**: Instala y habilita `cloudflare-tunnel-autostart.service` para reiniciar túneles al boot
+- **Health-check permanente**: Ejecuta el monitor de `TunnelAutoStart` aunque la UI no se haya iniciado todavía
+
 ### 4. **Integración en Controller** (`controllers/tunnelController.js`)
 - **Estado Persistente**: Cada túnel creado se registra en el sistema de estado
 - **Auto-Start Configurable**: Opción de auto-start se guarda persistentemente

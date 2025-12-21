@@ -1,5 +1,8 @@
 const session = require('express-session');
 const crypto = require('crypto');
+const bcrypt = require('bcryptjs');
+const logger = require('../utils/logger');
+const { auditAuth } = require('../utils/auditLogger');
 
 /**
  * Authentication middleware for Cloudflare Tunnel Admin Panel
@@ -12,6 +15,28 @@ const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(64).toSt
 // Get credentials from environment variables
 const ADMIN_USERNAME = process.env.ADMIN_USERNAME || 'admin';
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin123';
+
+// Cache hashed password for better performance
+let ADMIN_PASSWORD_HASH = null;
+
+// Initialize password hash
+async function initPasswordHash() {
+  if (!ADMIN_PASSWORD_HASH) {
+    // Check if password is already hashed (starts with $2a$ or $2b$)
+    if (ADMIN_PASSWORD.startsWith('$2a$') || ADMIN_PASSWORD.startsWith('$2b$')) {
+      ADMIN_PASSWORD_HASH = ADMIN_PASSWORD;
+      logger.info('Using pre-hashed password from environment');
+    } else {
+      // Hash plain text password
+      ADMIN_PASSWORD_HASH = await bcrypt.hash(ADMIN_PASSWORD, 10);
+      logger.warn('Using plain text password - consider using a hashed password in ADMIN_PASSWORD env variable');
+    }
+  }
+  return ADMIN_PASSWORD_HASH;
+}
+
+// Initialize on module load
+initPasswordHash().catch(err => logger.error('Failed to initialize password hash:', err));
 
 // Session configuration
 const sessionConfig = {
@@ -29,22 +54,17 @@ const sessionConfig = {
  * Initialize session middleware
  */
 function initializeSession() {
-  console.log('🔐 Initializing authentication system...');
-  console.log(`👤 Admin username: ${ADMIN_USERNAME}`);
-  console.log(`🔑 Password configured: ${ADMIN_PASSWORD ? 'Yes' : 'No'}`);
-  
-  // Debug: Show raw environment variable values
-  console.log('🐛 DEBUG - Environment variables:');
-  console.log(`   ADMIN_USERNAME: "${process.env.ADMIN_USERNAME}" (type: ${typeof process.env.ADMIN_USERNAME})`);
-  console.log(`   ADMIN_PASSWORD: "${process.env.ADMIN_PASSWORD ? '[SET]' : '[NOT SET]'}" (type: ${typeof process.env.ADMIN_PASSWORD})`);
-  
+  logger.info('Initializing authentication system');
+  logger.info(`Admin username configured: ${ADMIN_USERNAME}`);
+
   if (!process.env.ADMIN_USERNAME || !process.env.ADMIN_PASSWORD) {
-    console.warn('⚠️  WARNING: Using default credentials! Set ADMIN_USERNAME and ADMIN_PASSWORD environment variables.');
-    console.warn('   Current fallback values:');
-    console.warn(`   - Username: ${ADMIN_USERNAME}`);
-    console.warn(`   - Password: ${ADMIN_PASSWORD ? '[SET]' : '[NOT SET]'}`);
+    logger.warn('WARNING: Using default credentials! Set ADMIN_USERNAME and ADMIN_PASSWORD environment variables for security.');
   }
-  
+
+  if (!process.env.SESSION_SECRET) {
+    logger.warn('WARNING: SESSION_SECRET not set. Generated a random secret. Sessions will be invalidated on restart.');
+  }
+
   return session(sessionConfig);
 }
 
@@ -52,15 +72,16 @@ function initializeSession() {
  * Check if user is authenticated
  */
 function isAuthenticated(req, res, next) {
+  const t = req.t || ((key) => key);
   if (req.session && req.session.authenticated) {
     return next();
   }
-  
+
   // For API requests, return JSON error
   if (req.path.startsWith('/api/')) {
-    return res.status(401).json({ 
-      success: false, 
-      error: 'Authentication required',
+    return res.status(401).json({
+      success: false,
+      error: t('errors.authRequired'),
       redirectTo: '/auth/login'
     });
   }
@@ -72,42 +93,76 @@ function isAuthenticated(req, res, next) {
 /**
  * Authenticate user with credentials
  */
-function authenticateUser(username, password) {
-  // Simple credential check (you could enhance this with hashing)
-  return username === ADMIN_USERNAME && password === ADMIN_PASSWORD;
+async function authenticateUser(username, password) {
+  try {
+    // Check username
+    if (username !== ADMIN_USERNAME) {
+      return false;
+    }
+
+    // Ensure password hash is initialized
+    const passwordHash = await initPasswordHash();
+
+    // Compare password with hash
+    return await bcrypt.compare(password, passwordHash);
+  } catch (error) {
+    logger.error('Error during authentication:', error);
+    return false;
+  }
 }
 
 /**
  * Login handler
  */
-function handleLogin(req, res) {
+async function handleLogin(req, res) {
   const { username, password } = req.body;
-  
+  const t = req.t || ((key, values) => key);
+
   if (!username || !password) {
     return res.status(400).json({
       success: false,
-      error: 'Username and password are required'
+      error: t('errors.loginRequired')
     });
   }
-  
-  if (authenticateUser(username, password)) {
-    req.session.authenticated = true;
-    req.session.username = username;
-    req.session.loginTime = new Date().toISOString();
-    
-    console.log(`✅ User authenticated: ${username} at ${req.session.loginTime}`);
-    
-    res.json({
-      success: true,
-      message: 'Authentication successful',
-      redirectTo: '/'
-    });
-  } else {
-    console.log(`❌ Failed login attempt for username: ${username}`);
-    
-    res.status(401).json({
+
+  try {
+    const isAuthenticated = await authenticateUser(username, password);
+
+    if (isAuthenticated) {
+      req.session.authenticated = true;
+      req.session.username = username;
+      req.session.loginTime = new Date().toISOString();
+
+      logger.info(`User authenticated successfully: ${username}`);
+
+      // Audit: Log successful login
+      auditAuth.loginSuccess(username, req);
+
+      res.json({
+        success: true,
+        message: t('login.success'),
+        redirectTo: '/'
+      });
+    } else {
+      logger.warn(`Failed login attempt for username: ${username} from IP: ${req.ip}`);
+
+      // Audit: Log failed login
+      auditAuth.loginFailed(username, 'Invalid credentials', req);
+
+      res.status(401).json({
+        success: false,
+        error: t('errors.invalidCredentials')
+      });
+    }
+  } catch (error) {
+    logger.error('Login error:', error);
+
+    // Audit: Log failed login with error
+    auditAuth.loginFailed(username, error.message, req);
+
+    res.status(500).json({
       success: false,
-      error: 'Invalid username or password'
+      error: t('errors.loginUnexpected')
     });
   }
 }
@@ -117,30 +172,34 @@ function handleLogin(req, res) {
  */
 function handleLogout(req, res) {
   const username = req.session?.username || 'unknown';
-  
+  const t = req.t || ((key) => key);
+
   req.session.destroy((err) => {
     if (err) {
-      console.error('❌ Error destroying session:', err);
+      logger.error('Error destroying session:', err);
       return res.status(500).json({
         success: false,
-        error: 'Failed to logout'
+        error: t('errors.logoutFailed')
       });
     }
-    
-    console.log(`👋 User logged out: ${username}`);
-    
+
+    logger.info(`User logged out: ${username}`);
+
+    // Audit: Log logout
+    auditAuth.logout(username, req);
+
     // Clear the session cookie
     res.clearCookie('connect.sid');
-    
+
     // For API requests
     if (req.path.startsWith('/api/')) {
       return res.json({
         success: true,
-        message: 'Logged out successfully',
+        message: t('messages.loggedOut'),
         redirectTo: '/login'
       });
     }
-    
+
     // For regular requests
     res.redirect('/login');
   });

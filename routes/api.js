@@ -1,11 +1,12 @@
 const express = require('express');
 const router = express.Router();
 const TunnelController = require('../controllers/tunnelController');
+const { validate, schemas } = require('../utils/validation');
 
 const tunnelController = new TunnelController();
 
 // Create tunnel
-router.post('/tunnels', async (req, res) => {
+router.post('/tunnels', validate(schemas.createTunnel), async (req, res) => {
   await tunnelController.createTunnel(req, res);
 });
 
@@ -19,13 +20,18 @@ router.post('/tunnels/:name/stop', async (req, res) => {
   await tunnelController.stopTunnel(req, res);
 });
 
+// Restart tunnel
+router.post('/tunnels/:name/restart', async (req, res) => {
+  await tunnelController.restartTunnel(req, res);
+});
+
 // Delete tunnel
 router.delete('/tunnels/:name', async (req, res) => {
   await tunnelController.deleteTunnel(req, res);
 });
 
 // Toggle auto-start for tunnel
-router.post('/tunnels/:name/autostart', async (req, res) => {
+router.post('/tunnels/:name/autostart', validate(schemas.toggleAutoStart), async (req, res) => {
   await tunnelController.toggleAutoStart(req, res);
 });
 
@@ -35,7 +41,7 @@ router.get('/tunnels/:name/status', async (req, res) => {
 });
 
 // Get tunnel logs
-router.get('/tunnels/:name/logs', async (req, res) => {
+router.get('/tunnels/:name/logs', validate(schemas.logsQuery, 'query'), async (req, res) => {
   await tunnelController.getTunnelLogs(req, res);
 });
 
@@ -45,68 +51,8 @@ router.post('/install-cloudflared', async (req, res) => {
 });
 
 // Execute terminal command
-router.post('/terminal/execute', async (req, res) => {
+router.post('/terminal/execute', validate(schemas.terminalCommand), async (req, res) => {
   await tunnelController.executeTerminalCommand(req, res);
-});
-
-// WebSocket handling for real-time logs and terminal
-router.use((req, res, next) => {
-  if (req.io) {
-    req.io.on('connection', (socket) => {
-      // Existing log streaming
-      socket.on('start-logs', (data) => {
-        const { tunnelName } = data;
-        if (tunnelName) {
-          tunnelController.streamTunnelLogs(socket, tunnelName);
-        }
-      });
-
-      // Terminal WebSocket handling
-      const WebTerminal = require('../utils/terminal');
-      let terminal = null;
-
-      socket.on('terminal-start', () => {
-        if (terminal) {
-          terminal.kill();
-        }
-        terminal = new WebTerminal(socket);
-        terminal.start();
-      });
-
-      socket.on('terminal-input', (data) => {
-        if (terminal) {
-          terminal.sendInput(data.input);
-        }
-      });
-
-      socket.on('terminal-resize', (data) => {
-        if (terminal) {
-          terminal.resize(data.cols, data.rows);
-        }
-      });
-
-      socket.on('terminal-auth', () => {
-        if (terminal) {
-          terminal.authenticateCloudflared();
-        }
-      });
-
-      socket.on('terminal-kill', () => {
-        if (terminal) {
-          terminal.kill();
-          terminal = null;
-        }
-      });
-
-      socket.on('disconnect', () => {
-        if (terminal) {
-          terminal.kill();
-          terminal = null;
-        }
-      });
-    });
-  }
-  next();
 });
 
 module.exports = router;

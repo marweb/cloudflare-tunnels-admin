@@ -3,6 +3,11 @@ const ConfigManager = require('../utils/config');
 const SystemdManager = require('../utils/systemd');
 const DockerManager = require('../utils/docker');
 const TunnelStateManager = require('../utils/tunnelStateManager');
+const StartupService = require('../utils/startupService');
+const logger = require('../utils/logger');
+const { auditTunnel, auditSystem } = require('../utils/auditLogger');
+
+const getTranslator = (req) => req?.t || ((key) => key);
 
 class TunnelController {
   constructor() {
@@ -11,12 +16,14 @@ class TunnelController {
     this.systemd = new SystemdManager();
     this.docker = new DockerManager();
     this.stateManager = new TunnelStateManager();
+    this.startupService = StartupService;
     this.containerMode = process.env.CONTAINER_MODE === 'true';
   }
 
   // Get dashboard data
   async getDashboard(req, res) {
     try {
+      const t = getTranslator(req);
       // Ensure cloudflared is installed
       await this.cloudflared.ensureInstalled();
       
@@ -29,14 +36,14 @@ class TunnelController {
         // Try to get tunnels and their status
         tunnels = await this.cloudflared.listTunnels();
       } catch (tunnelError) {
-        console.log('Could not list tunnels:', tunnelError.message);
-        
+        logger.warn('Could not list tunnels:', tunnelError.message);
+
         // Check if it's an authentication error
-        if (tunnelError.message.includes('origin cert') || 
+        if (tunnelError.message.includes('origin cert') ||
             tunnelError.message.includes('origincert') ||
             tunnelError.message.includes('cert.pem')) {
           needsAuth = true;
-          error = 'Cloudflared needs to be authenticated with your Cloudflare account.';
+          error = t('status.authRequiredDescription');
         } else {
           error = tunnelError.message;
         }
@@ -63,16 +70,17 @@ class TunnelController {
     });
 
       res.render('dashboard', {
-        title: 'Cloudflare Tunnel Admin',
+        title: t('app.title'),
         tunnels: tunnelData,
         cloudflaredInstalled: cloudflaredInstalled,
         needsAuth: needsAuth,
         error: error
       });
     } catch (error) {
-      console.error('Dashboard error:', error);
+      logger.error('Dashboard error:', error);
+      const t = getTranslator(req);
       res.render('dashboard', {
-        title: 'Cloudflare Tunnel Admin',
+        title: t('app.title'),
         tunnels: [],
         cloudflaredInstalled: false,
         needsAuth: false,
@@ -84,31 +92,32 @@ class TunnelController {
   // Create new tunnel
   async createTunnel(req, res) {
     try {
+      const t = getTranslator(req);
       const { name, hostname, port, fallback, autoStart } = req.body;
       
       // Validate input
       if (!name || !hostname || !port) {
-        return res.status(400).json({ 
-          success: false, 
-          error: 'Name, hostname, and port are required' 
+        return res.status(400).json({
+          success: false,
+          error: t('errors.tunnelRequiredFields')
         });
       }
 
       // Validate port number
       const portNum = parseInt(port);
       if (isNaN(portNum) || portNum < 1 || portNum > 65535) {
-        return res.status(400).json({ 
-          success: false, 
-          error: 'Port must be a valid number between 1 and 65535' 
+        return res.status(400).json({
+          success: false,
+          error: t('errors.portRange')
         });
       }
 
       // Validate hostname
       const hostnameRegex = /^[a-zA-Z0-9]([a-zA-Z0-9\-]{0,61}[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9\-]{0,61}[a-zA-Z0-9])?)*$/;
       if (!hostnameRegex.test(hostname)) {
-        return res.status(400).json({ 
-          success: false, 
-          error: 'Invalid hostname format' 
+        return res.status(400).json({
+          success: false,
+          error: t('errors.hostnameFormat')
         });
       }
 
@@ -116,35 +125,35 @@ class TunnelController {
       await this.cloudflared.ensureInstalled();
 
       // Create the tunnel and capture UUID
-      console.log(`🚇 Creating tunnel: ${name}`);
+      logger.info(`Creating tunnel: ${name}`);
       const tunnelResult = await this.cloudflared.createTunnel(name);
-      
+
       if (!tunnelResult.success || !tunnelResult.uuid) {
         throw new Error('Failed to create tunnel or extract UUID');
       }
-      
+
       const tunnelUuid = tunnelResult.uuid;
-      console.log(`🚇 Tunnel created with UUID: ${tunnelUuid}`);
+      logger.info(`Tunnel created with UUID: ${tunnelUuid}`);
 
       // Create DNS route for the tunnel
-      console.log(`🌐 Creating DNS route: ${hostname} -> ${name}`);
+      logger.info(`Creating DNS route: ${hostname} -> ${name}`);
       await this.cloudflared.createDNSRoute(name, hostname);
 
       // Generate and write config with UUID
-      console.log(`📝 Generating config for tunnel: ${name} (UUID: ${tunnelUuid})`);
+      logger.info(`Generating config for tunnel: ${name} (UUID: ${tunnelUuid})`);
       const configContent = this.config.generateConfig(name, hostname, portNum, tunnelUuid, fallback);
       await this.config.writeConfig(name, configContent);
 
       // Create systemd service
-      console.log(`⚙️ Creating systemd service for tunnel: ${name}`);
+      logger.info(`Creating systemd service for tunnel: ${name}`);
       await this.config.writeSystemdService(name);
 
       // Enable and start service if requested
-      console.log(`🔄 Auto-start requested:`, autoStart);
+      logger.info(`Auto-start requested: ${autoStart}`);
       if (autoStart) {
-        console.log(`✅ Enabling service for tunnel: ${name}`);
+        logger.info(`Enabling service for tunnel: ${name}`);
         await this.systemd.enableService(name);
-        
+
         // Mark tunnel as enabled in state manager for auto-restart
         await this.stateManager.enableTunnel(name, {
           hostname: hostname,
@@ -152,27 +161,41 @@ class TunnelController {
           uuid: tunnelUuid,
           fallback: fallback
         });
-        
-        console.log(`🚀 Starting service for tunnel: ${name}`);
+
+        // Ensure a system startup job is present to restart tunnels after reboots
+        try {
+          await this.startupService.ensureService();
+        } catch (serviceError) {
+          logger.warn('Could not ensure startup service', { error: serviceError.message });
+        }
+
+        logger.info(`Starting service for tunnel: ${name}`);
         const startResult = await this.systemd.startService(name);
-        console.log(`🚀 Start service result:`, startResult);
+        logger.debug('Start service result:', startResult);
       } else {
-        console.log(`⏸️ Auto-start not requested, tunnel created but not started`);
+        logger.info('Auto-start not requested, tunnel created but not started');
         // Still save the tunnel config in state but mark as disabled
         await this.stateManager.disableTunnel(name);
       }
 
-      res.json({ 
-        success: true, 
-        message: `Tunnel "${name}" created successfully`,
+      // Audit: Log tunnel creation
+      auditTunnel.create(name, {
+        hostname,
+        port: portNum,
+        autoStart: autoStart || false
+      }, req);
+
+      res.json({
+        success: true,
+        message: t('messages.tunnelCreated', { name }),
         tunnel: { name, hostname, port: portNum }
       });
 
     } catch (error) {
-      console.error('Create tunnel error:', error);
-      res.status(500).json({ 
-        success: false, 
-        error: error.message 
+      logger.error('Create tunnel error:', error);
+      res.status(500).json({
+        success: false,
+        error: getTranslator(req)('errors.genericWithReason', { reason: error.message })
       });
     }
   }
@@ -186,10 +209,10 @@ class TunnelController {
 
       return await this.systemd.startService(name);
     } catch (error) {
-      console.error('Start tunnel error:', error);
-      return { 
-        success: false, 
-        error: error.message 
+      logger.error('Start tunnel error:', error);
+      return {
+        success: false,
+        error: error.message
       };
     }
   }
@@ -198,56 +221,103 @@ class TunnelController {
   async startTunnel(req, res) {
     try {
       const { name } = req.params;
-      
+      const t = getTranslator(req);
+
       if (!name) {
-        return res.status(400).json({ 
-          success: false, 
-          error: 'Tunnel name is required' 
+        return res.status(400).json({
+          success: false,
+          error: t('errors.tunnelNameRequired')
         });
       }
 
+      logger.info(`Starting tunnel: ${name}`);
       const result = await this.startTunnelInternal(name);
-      res.json(result);
+
+      // Audit: Log tunnel start
+      if (result.success) {
+        auditTunnel.start(name, req);
+      }
+
+      res.json({
+        ...result,
+        message: result.success ? t('messages.tunnelStarted', { name }) : result.error
+      });
 
     } catch (error) {
-      console.error('Start tunnel error:', error);
-      res.status(500).json({ 
-        success: false, 
-        error: error.message 
+      logger.error('Start tunnel error:', error);
+      res.status(500).json({
+        success: false,
+        error: getTranslator(req)('errors.genericWithReason', { reason: error.message })
       });
     }
   }
 
   // Stop tunnel service
   async stopTunnel(req, res) {
-    console.log('🔴 stopTunnel method called!');
-    console.log('🔴 Request params:', req.params);
-    console.log('🔴 Request URL:', req.url);
-    console.log('🔴 Request method:', req.method);
-    
     try {
       const { name } = req.params;
-      console.log('🔴 Tunnel name to stop:', name);
-      
+      const t = getTranslator(req);
+
       if (!name) {
-        console.log('🔴 No tunnel name provided');
-        return res.status(400).json({ 
-          success: false, 
-          error: 'Tunnel name is required' 
+        return res.status(400).json({
+          success: false,
+          error: t('errors.tunnelNameRequired')
         });
       }
 
-      console.log('🔴 Calling systemd.stopService for:', name);
+      logger.info(`Stopping tunnel: ${name}`);
       const result = await this.systemd.stopService(name);
-      console.log('🔴 stopService result:', result);
-      
-      res.json(result);
+
+      // Audit: Log tunnel stop
+      if (result.success) {
+        auditTunnel.stop(name, req);
+      }
+
+      res.json({
+        ...result,
+        message: result.success ? t('messages.tunnelStopped', { name }) : result.error
+      });
 
     } catch (error) {
-      console.error('🔴 Stop tunnel error:', error);
-      res.status(500).json({ 
-        success: false, 
-        error: error.message 
+      logger.error('Stop tunnel error:', error);
+      res.status(500).json({
+        success: false,
+        error: getTranslator(req)('errors.genericWithReason', { reason: error.message })
+      });
+    }
+  }
+
+  // Restart tunnel service
+  async restartTunnel(req, res) {
+    try {
+      const { name } = req.params;
+      const t = getTranslator(req);
+
+      if (!name) {
+        return res.status(400).json({
+          success: false,
+          error: t('errors.tunnelNameRequired')
+        });
+      }
+
+      logger.info(`Restarting tunnel: ${name}`);
+      await this.systemd.stopService(name);
+      const result = await this.startTunnelInternal(name);
+
+      if (result.success) {
+        auditTunnel.restart(name, req);
+      }
+
+      res.json({
+        ...result,
+        message: result.success ? t('messages.tunnelRestarted', { name }) : result.error
+      });
+
+    } catch (error) {
+      logger.error('Restart tunnel error:', error);
+      res.status(500).json({
+        success: false,
+        error: getTranslator(req)('errors.genericWithReason', { reason: error.message })
       });
     }
   }
@@ -256,37 +326,38 @@ class TunnelController {
   async deleteTunnel(req, res) {
     try {
       const { name } = req.params;
-      
+      const t = getTranslator(req);
+
       if (!name) {
-        return res.status(400).json({ 
-          success: false, 
-          error: 'Tunnel name is required' 
+        return res.status(400).json({
+          success: false,
+          error: t('errors.tunnelNameRequired')
         });
       }
 
       // Get hostname from config before deleting files (for DNS cleanup)
       const hostname = await this.cloudflared.getHostnameFromConfig(name);
-      console.log(`🗑️ Found hostname for tunnel ${name}: ${hostname}`);
+      logger.info(`Found hostname for tunnel ${name}: ${hostname}`);
 
       // Stop and disable service first
       try {
         await this.systemd.stopService(name);
         await this.systemd.disableService(name);
       } catch (error) {
-        console.warn('Warning: Could not stop/disable service:', error.message);
+        logger.warn('Could not stop/disable service:', error.message);
       }
 
       // Delete DNS route if hostname was found
       if (hostname) {
         try {
-          console.log(`🗑️ Attempting to delete DNS route: ${hostname}`);
+          logger.info(`Attempting to delete DNS route: ${hostname}`);
           await this.cloudflared.deleteDNSRoute(name, hostname);
         } catch (error) {
-          console.warn('Warning: Could not delete DNS route:', error.message);
+          logger.warn('Could not delete DNS route:', error.message);
           // Continue with tunnel deletion even if DNS cleanup fails
         }
       } else {
-        console.warn('Warning: Could not find hostname for DNS cleanup');
+        logger.warn('Could not find hostname for DNS cleanup');
       }
 
       // Remove config and service files
@@ -295,16 +366,21 @@ class TunnelController {
       // Delete the tunnel
       await this.cloudflared.deleteTunnel(name);
 
-      res.json({ 
-        success: true, 
-        message: `Tunnel "${name}" deleted successfully${hostname ? ' (DNS route also removed)' : ''}` 
+      // Audit: Log tunnel deletion
+      auditTunnel.delete(name, req);
+
+      res.json({
+        success: true,
+        message: hostname
+          ? t('messages.tunnelDeletedWithDns', { name })
+          : t('messages.tunnelDeleted', { name })
       });
 
     } catch (error) {
-      console.error('Delete tunnel error:', error);
-      res.status(500).json({ 
-        success: false, 
-        error: error.message 
+      logger.error('Delete tunnel error:', error);
+      res.status(500).json({
+        success: false,
+        error: getTranslator(req)('errors.genericWithReason', { reason: error.message })
       });
     }
   }
@@ -314,25 +390,26 @@ class TunnelController {
     try {
       const { name } = req.params;
       const lines = parseInt(req.query.lines) || 50;
-      
+      const t = getTranslator(req);
+
       if (!name) {
-        return res.status(400).json({ 
-          success: false, 
-          error: 'Tunnel name is required' 
+        return res.status(400).json({
+          success: false,
+          error: t('errors.tunnelNameRequired')
         });
       }
 
       const logs = await this.systemd.getServiceLogs(name, lines);
-      res.json({ 
-        success: true, 
-        logs: logs 
+      res.json({
+        success: true,
+        logs: logs
       });
 
     } catch (error) {
-      console.error('Get logs error:', error);
-      res.status(500).json({ 
-        success: false, 
-        error: error.message 
+      logger.error('Get logs error:', error);
+      res.status(500).json({
+        success: false,
+        error: getTranslator(req)('errors.genericWithReason', { reason: error.message })
       });
     }
   }
@@ -373,25 +450,25 @@ class TunnelController {
   async getTunnelStatus(req, res) {
     try {
       const { name } = req.params;
-      
+
       if (!name) {
-        return res.status(400).json({ 
-          success: false, 
-          error: 'Tunnel name is required' 
+        return res.status(400).json({
+          success: false,
+          error: 'Tunnel name is required'
         });
       }
 
       const status = await this.systemd.getServiceStatus(name);
-      res.json({ 
-        success: true, 
-        status: status 
+      res.json({
+        success: true,
+        status: status
       });
 
     } catch (error) {
-      console.error('Get status error:', error);
-      res.status(500).json({ 
-        success: false, 
-        error: error.message 
+      logger.error('Get status error:', error);
+      res.status(500).json({
+        success: false,
+        error: error.message
       });
     }
   }
@@ -399,17 +476,23 @@ class TunnelController {
   // Install cloudflared
   async installCloudflared(req, res) {
     try {
+      const t = getTranslator(req);
+      logger.info('Installing cloudflared...');
+
+      // Audit: Log cloudflared installation
+      auditSystem.cloudflaredInstall(req);
+
       await this.cloudflared.install();
-      res.json({ 
-        success: true, 
-        message: 'Cloudflared installed successfully' 
+      res.json({
+        success: true,
+        message: t('messages.cloudflaredInstalled')
       });
 
     } catch (error) {
-      console.error('Install cloudflared error:', error);
-      res.status(500).json({ 
-        success: false, 
-        error: error.message 
+      logger.error('Install cloudflared error:', error);
+      res.status(500).json({
+        success: false,
+        error: getTranslator(req)('errors.genericWithReason', { reason: error.message })
       });
     }
   }
@@ -418,11 +501,12 @@ class TunnelController {
   async executeTerminalCommand(req, res) {
     try {
       const { command } = req.body;
-      
+      const t = getTranslator(req);
+
       if (!command) {
-        return res.status(400).json({ 
-          success: false, 
-          error: 'Command is required' 
+        return res.status(400).json({
+          success: false,
+          error: t('terminal.commandRequired')
         });
       }
 
@@ -441,19 +525,22 @@ class TunnelController {
       ];
 
       // Check if command starts with any allowed command
-      const isAllowed = allowedCommands.some(allowed => 
+      const isAllowed = allowedCommands.some(allowed =>
         command.trim().toLowerCase().startsWith(allowed.toLowerCase())
       );
+
+      // Audit: Log terminal command attempt
+      auditSystem.terminalCommand(command, isAllowed, req);
 
       if (!isAllowed) {
         return res.json({
           success: false,
-          error: `Command not allowed. Allowed commands: ${allowedCommands.join(', ')}`
+          error: t('terminal.commandNotAllowed', { list: allowedCommands.join(', ') })
         });
       }
 
       // Execute the command
-      const output = await this.executeCommand(command);
+      const output = await this.executeCommand(command, t);
       
       res.json({
         success: true,
@@ -462,11 +549,11 @@ class TunnelController {
       });
 
     } catch (error) {
-      console.error('Execute terminal command error:', error);
+      logger.error('Execute terminal command error:', error);
       res.json({
         success: false,
-        error: error.message,
-        output: `Error executing command: ${error.message}`
+        error: getTranslator(req)('errors.genericWithReason', { reason: error.message }),
+        output: `${getTranslator(req)('terminal.errorPrefix')} ${getTranslator(req)('terminal.executeFailed')}: ${error.message}`
       });
     }
   }
@@ -476,32 +563,33 @@ class TunnelController {
     try {
       const { name } = req.params;
       const { enabled } = req.body;
-      
+      const t = getTranslator(req);
+
       if (!name) {
-        return res.status(400).json({ 
-          success: false, 
-          error: 'Tunnel name is required' 
+        return res.status(400).json({
+          success: false,
+          error: t('errors.tunnelNameRequired')
         });
       }
 
       if (typeof enabled !== 'boolean') {
-        return res.status(400).json({ 
-          success: false, 
-          error: 'enabled must be a boolean value' 
+        return res.status(400).json({
+          success: false,
+          error: t('errors.autoStartBoolean')
         });
       }
 
-      console.log(`🔄 Toggling auto-start for tunnel: ${name} to ${enabled}`);
+      logger.info(`Toggling auto-start for tunnel: ${name} to ${enabled}`);
 
       if (enabled) {
         // Get tunnel info to save in state
         const tunnels = await this.cloudflared.listTunnels();
         const tunnel = tunnels.find(t => t.name === name);
-        
+
         if (!tunnel) {
-          return res.status(404).json({ 
-            success: false, 
-            error: 'Tunnel not found' 
+          return res.status(404).json({
+            success: false,
+            error: t('errors.tunnelNotFound')
           });
         }
 
@@ -512,31 +600,43 @@ class TunnelController {
           uuid: tunnel.uuid || tunnel.id,
           fallback: tunnel.fallback || null
         });
-        
-        console.log(`✅ Auto-start enabled for tunnel: ${name}`);
+
+        // Make sure the host has a startup job so enabled tunnels survive reboots
+        try {
+          await this.startupService.ensureService();
+        } catch (serviceError) {
+          logger.warn('Could not ensure startup service', { error: serviceError.message });
+        }
+
+        logger.info(`Auto-start enabled for tunnel: ${name}`);
       } else {
         // Disable tunnel in state manager
         await this.stateManager.disableTunnel(name);
-        console.log(`⏸️ Auto-start disabled for tunnel: ${name}`);
+        logger.info(`Auto-start disabled for tunnel: ${name}`);
       }
 
-      res.json({ 
-        success: true, 
-        message: `Auto-start ${enabled ? 'enabled' : 'disabled'} for tunnel "${name}"`,
+      // Audit: Log auto-start toggle
+      auditTunnel.autoStartChange(name, enabled, req);
+
+      res.json({
+        success: true,
+        message: enabled
+          ? t('messages.autoStartEnabled', { name })
+          : t('messages.autoStartDisabled', { name }),
         autoStart: enabled
       });
 
     } catch (error) {
-      console.error('Toggle auto-start error:', error);
-      res.status(500).json({ 
-        success: false, 
-        error: error.message 
+      logger.error('Toggle auto-start error:', error);
+      res.status(500).json({
+        success: false,
+        error: getTranslator(req)('errors.genericWithReason', { reason: error.message })
       });
     }
   }
 
   // Helper method to execute commands safely
-  async executeCommand(command) {
+  async executeCommand(command, t = (key, values) => key) {
     return new Promise((resolve, reject) => {
       const { exec } = require('child_process');
       
@@ -555,9 +655,9 @@ class TunnelController {
         if (error) {
           // Handle timeout specifically
           if (error.code === 'ETIMEDOUT') {
-            reject(new Error('Command timed out after 30 seconds'));
+            reject(new Error(t('terminal.timeout')));
           } else {
-            reject(new Error(`Command failed: ${error.message}`));
+            reject(new Error(t('terminal.commandFailedWithReason', { reason: error.message })));
           }
           return;
         }
@@ -569,9 +669,9 @@ class TunnelController {
         
         // If no output, provide a default message
         if (!output.trim()) {
-          output = 'Command executed successfully (no output)';
+          output = t('terminal.noOutput');
         }
-        
+
         resolve(output);
       });
     });

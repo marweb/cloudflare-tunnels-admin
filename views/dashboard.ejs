@@ -5,11 +5,11 @@
         <div class="d-flex justify-content-between align-items-center mb-4">
             <h1 class="h3">
                 <i class="bi bi-speedometer2"></i>
-                Dashboard
+                <%= t('dashboard.title') %>
             </h1>
             <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#createTunnelModal">
                 <i class="bi bi-plus-circle"></i>
-                Create Tunnel
+                <%= t('dashboard.createTunnel') %>
             </button>
         </div>
     </div>
@@ -25,12 +25,12 @@
         <div class="alert alert-warning" role="alert">
             <h4 class="alert-heading">
                 <i class="bi bi-exclamation-triangle"></i>
-                Cloudflared Not Installed
+                <%= t('status.cloudflaredMissing') %>
             </h4>
-            <p>Cloudflared is not installed on this system. You need to install it before creating tunnels.</p>
+            <p><%= t('status.cloudflaredMissingDescription') %></p>
             <button type="button" class="btn btn-warning" onclick="installCloudflared()">
                 <i class="bi bi-download"></i>
-                Install Cloudflared
+                <%= t('status.install') %>
             </button>
         </div>
     </div>
@@ -41,38 +41,39 @@
         <div class="alert alert-info" role="alert">
             <h4 class="alert-heading">
                 <i class="bi bi-shield-lock"></i>
-                Authentication Required
+                <%= t('status.authRequired') %>
             </h4>
-            <p>Cloudflared is installed but needs to be authenticated with your Cloudflare account.</p>
+            <p><%= t('status.authRequiredDescription') %></p>
             <div class="mt-3">
-                <h6>To authenticate cloudflared:</h6>
+                <h6><%= t('status.authInstructionsTitle') %></h6>
                 <div class="row">
                     <div class="col-md-8">
                         <ol class="mb-3">
-                            <li><strong>Easy way:</strong> Use the built-in web terminal
+                            <li><strong><%= t('status.authEasyWay') %></strong> <%= t('status.authEasyDescription') %>
                                 <a href="/terminal" class="btn btn-success btn-sm ms-2">
                                     <i class="bi bi-terminal"></i>
-                                    Open Web Terminal
+                                    <%= t('status.authOpenTerminal') %>
                                 </a>
                             </li>
-                            <li><strong>Manual way:</strong> Access container shell:
+                            <li><strong><%= t('status.authManualWay') %></strong>
+                                <span class="d-block"><%= t('status.authAccessShell') %></span>
                                 <code class="d-block mt-1 mb-2">docker exec -it cloudflare-tunnel-admin sh</code>
                             </li>
-                            <li>Run the login command:
+                            <li><%= t('status.authLoginCommand') %>
                                 <code class="d-block mt-1 mb-2">cloudflared tunnel login</code>
                             </li>
-                            <li>Follow the URL provided to authenticate with Cloudflare</li>
-                            <li>Refresh this page after authentication</li>
+                            <li><%= t('status.authFollowUrl') %></li>
+                            <li><%= t('status.authRefreshAfter') %></li>
                         </ol>
                     </div>
                     <div class="col-md-4 text-end">
                         <a href="/terminal" class="btn btn-success mb-2">
                             <i class="bi bi-terminal"></i>
-                            Web Terminal
+                            <%= t('status.authOpenTerminal') %>
                         </a><br>
                         <button type="button" class="btn btn-info" onclick="window.location.reload()">
                             <i class="bi bi-arrow-clockwise"></i>
-                            Refresh After Auth
+                            <%= t('status.refresh') %>
                         </button>
                     </div>
                 </div>
@@ -94,20 +95,20 @@
                         <%= tunnel.name %>
                     </h5>
                     <span class="badge <%= tunnel.active ? 'bg-success' : 'bg-secondary' %>">
-                        <%= tunnel.active ? 'Active' : 'Inactive' %>
+                        <%= tunnel.active ? t('dashboard.status.active') : t('dashboard.status.inactive') %>
                     </span>
                 </div>
                 <div class="card-body">
                     <p class="card-text">
                         <small class="text-muted">
                             <i class="bi bi-calendar"></i>
-                            Created: <%= tunnel.created %>
+                            <%= t('dashboard.created') %>: <%= tunnel.created %>
                         </small>
                     </p>
                     <p class="card-text">
                         <small class="text-muted">
                             <i class="bi bi-hash"></i>
-                            ID: <%= tunnel.id %>
+                            <%= t('dashboard.idLabel') %>: <%= tunnel.id %>
                         </small>
                     </p>
                     
@@ -118,29 +119,33 @@
                                onchange="toggleAutoStart('<%= tunnel.name %>', this.checked)">
                         <label class="form-check-label" for="autoStart-<%= tunnel.name %>">
                             <i class="bi bi-arrow-clockwise"></i>
-                            Auto-start on restart
+                            <%= t('dashboard.autoStart') %>
                         </label>
                     </div>
-                    
+
                     <div class="btn-group w-100" role="group">
                         <% if (tunnel.active) { %>
                         <button type="button" class="btn btn-outline-danger btn-sm" onclick="stopTunnel('<%= tunnel.name %>')">
                             <i class="bi bi-stop-circle"></i>
-                            Stop
+                            <%= t('dashboard.stop') %>
+                        </button>
+                        <button type="button" class="btn btn-outline-warning btn-sm" onclick="restartTunnel('<%= tunnel.name %>')">
+                            <i class="bi bi-arrow-clockwise"></i>
+                            <%= t('dashboard.restart') %>
                         </button>
                         <% } else { %>
                         <button type="button" class="btn btn-outline-success btn-sm" onclick="startTunnel('<%= tunnel.name %>')">
                             <i class="bi bi-play-circle"></i>
-                            Start
+                            <%= t('dashboard.start') %>
                         </button>
                         <% } %>
                         <button type="button" class="btn btn-outline-info btn-sm" onclick="viewLogs('<%= tunnel.name %>')">
                             <i class="bi bi-file-text"></i>
-                            Logs
+                            <%= t('dashboard.logs') %>
                         </button>
                         <button type="button" class="btn btn-outline-danger btn-sm" onclick="deleteTunnel('<%= tunnel.name %>')">
                             <i class="bi bi-trash"></i>
-                            Delete
+                            <%= t('dashboard.delete') %>
                         </button>
                     </div>
                 </div>
@@ -151,11 +156,11 @@
         <div class="col-12">
             <div class="text-center py-5">
                 <i class="bi bi-cloud-slash display-1 text-muted"></i>
-                <h3 class="mt-3 text-muted">No Tunnels Found</h3>
-                <p class="text-muted">Create your first Cloudflare tunnel to get started.</p>
+                <h3 class="mt-3 text-muted"><%= t('dashboard.noTunnels') %></h3>
+                <p class="text-muted"><%= t('dashboard.noTunnelsDescription') %></p>
                 <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#createTunnelModal">
                     <i class="bi bi-plus-circle"></i>
-                    Create Your First Tunnel
+                    <%= t('dashboard.createFirst') %>
                 </button>
             </div>
         </div>
@@ -171,49 +176,49 @@
             <div class="modal-header">
                 <h5 class="modal-title">
                     <i class="bi bi-plus-circle"></i>
-                    Create New Tunnel
+                    <%= t('modal.createTitle') %>
                 </h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <form id="createTunnelForm">
                 <div class="modal-body">
                     <div class="mb-3">
-                        <label for="tunnelName" class="form-label">Tunnel Name *</label>
-                        <input type="text" class="form-control" id="tunnelName" name="name" required 
-                               pattern="[a-zA-Z0-9-_]+" 
-                               title="Only letters, numbers, hyphens, and underscores allowed">
-                        <div class="form-text">Only letters, numbers, hyphens, and underscores allowed.</div>
+                        <label for="tunnelName" class="form-label"><%= t('modal.tunnelName') %></label>
+                        <input type="text" class="form-control" id="tunnelName" name="name" required
+                               pattern="[a-zA-Z0-9-_]+"
+                               title="<%= t('form.validation.allowedChars') %>">
+                        <div class="form-text"><%= t('form.validation.allowedChars') %></div>
                     </div>
                     <div class="mb-3">
-                        <label for="hostname" class="form-label">Hostname *</label>
+                        <label for="hostname" class="form-label"><%= t('modal.hostname') %></label>
                         <input type="text" class="form-control" id="hostname" name="hostname" required
-                               placeholder="example.yourdomain.com">
-                        <div class="form-text">The domain that will point to your tunnel.</div>
+                               placeholder="<%= t('modal.hostnamePlaceholder') %>">
+                        <div class="form-text"><%= t('form.help.hostname') %></div>
                     </div>
                     <div class="mb-3">
-                        <label for="port" class="form-label">Local Port *</label>
+                        <label for="port" class="form-label"><%= t('modal.port') %></label>
                         <input type="number" class="form-control" id="port" name="port" required
-                               min="1" max="65535" placeholder="8080">
-                        <div class="form-text">The local port your service is running on.</div>
+                               min="1" max="65535" placeholder="<%= t('modal.portPlaceholder') %>">
+                        <div class="form-text"><%= t('form.help.port') %></div>
                     </div>
                     <div class="mb-3">
-                        <label for="fallback" class="form-label">Fallback Service (Optional)</label>
+                        <label for="fallback" class="form-label"><%= t('modal.fallback') %></label>
                         <input type="text" class="form-control" id="fallback" name="fallback"
-                               placeholder="http://localhost:80">
-                        <div class="form-text">Fallback service when main service is unavailable.</div>
+                               placeholder="<%= t('modal.fallbackPlaceholder') %>">
+                        <div class="form-text"><%= t('form.help.fallback') %></div>
                     </div>
                     <div class="form-check">
                         <input class="form-check-input" type="checkbox" id="autoStart" name="autoStart">
                         <label class="form-check-label" for="autoStart">
-                            Start tunnel automatically after creation
+                            <%= t('modal.autoStart') %>
                         </label>
                     </div>
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal"><%= t('modal.cancel') %></button>
                     <button type="submit" class="btn btn-primary">
                         <i class="bi bi-plus-circle"></i>
-                        Create Tunnel
+                        <%= t('modal.submit') %>
                     </button>
                 </div>
             </form>
@@ -227,9 +232,9 @@
         <div class="modal-content">
             <div class="modal-body text-center py-4">
                 <div class="spinner-border text-primary" role="status">
-                    <span class="visually-hidden">Loading...</span>
+                    <span class="visually-hidden"><%= t('loading.generic') %></span>
                 </div>
-                <p class="mt-3 mb-0" id="loadingText">Processing...</p>
+                <p class="mt-3 mb-0" id="loadingText"><%= t('loading.processing') %></p>
             </div>
         </div>
     </div>
