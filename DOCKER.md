@@ -65,6 +65,9 @@ docker build -t cloudflare-tunnel-admin .
 # Start in background
 docker-compose up -d
 
+# Override the container name if the default is already in use
+SERVICE_NAME=my-admin-name docker-compose up -d
+
 # View logs
 docker-compose logs -f
 
@@ -78,7 +81,7 @@ docker-compose up --build -d
 ### Run with Docker directly
 ```bash
 docker run -d \
-  --name cloudflare-tunnel-admin \
+  --name ${SERVICE_NAME:-cloudflare-tunnel-admin} \
   --privileged \
   --network host \
   -v /etc/cloudflared:/etc/cloudflared:rw \
