@@ -20,6 +20,11 @@ router.post('/tunnels/:name/stop', async (req, res) => {
   await tunnelController.stopTunnel(req, res);
 });
 
+// Restart tunnel
+router.post('/tunnels/:name/restart', async (req, res) => {
+  await tunnelController.restartTunnel(req, res);
+});
+
 // Delete tunnel
 router.delete('/tunnels/:name', async (req, res) => {
   await tunnelController.deleteTunnel(req, res);

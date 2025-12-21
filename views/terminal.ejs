@@ -5,16 +5,16 @@
         <div class="d-flex justify-content-between align-items-center mb-4">
             <h1 class="h3">
                 <i class="bi bi-terminal"></i>
-                Command Terminal
+                <%= t('terminal.title') %>
             </h1>
             <div>
                 <button type="button" class="btn btn-outline-secondary me-2" onclick="window.history.back()">
                     <i class="bi bi-arrow-left"></i>
-                    Back
+                    <%= t('actions.back') %>
                 </button>
                 <button type="button" class="btn btn-outline-danger" onclick="clearTerminal()">
                     <i class="bi bi-trash"></i>
-                    Clear Output
+                    <%= t('terminal.clearOutput') %>
                 </button>
             </div>
         </div>
@@ -28,7 +28,7 @@
             <div class="card-header">
                 <h5 class="card-title mb-0">
                     <i class="bi bi-lightning"></i>
-                    Quick Commands
+                    <%= t('terminal.quickCommands') %>
                 </h5>
             </div>
             <div class="card-body">
@@ -36,25 +36,25 @@
                     <div class="col-md-3">
                         <button type="button" class="btn btn-outline-success w-100" onclick="executeCommand('cloudflared tunnel login')">
                             <i class="bi bi-shield-lock"></i>
-                            Authenticate
+                            <%= t('terminal.authenticate') %>
                         </button>
                     </div>
                     <div class="col-md-3">
                         <button type="button" class="btn btn-outline-info w-100" onclick="executeCommand('cloudflared tunnel list')">
                             <i class="bi bi-list"></i>
-                            List Tunnels
+                            <%= t('terminal.listTunnels') %>
                         </button>
                     </div>
                     <div class="col-md-3">
                         <button type="button" class="btn btn-outline-secondary w-100" onclick="executeCommand('cloudflared version')">
                             <i class="bi bi-info-circle"></i>
-                            Version
+                            <%= t('terminal.version') %>
                         </button>
                     </div>
                     <div class="col-md-3">
                         <button type="button" class="btn btn-outline-warning w-100" onclick="executeCommand('ls -la /etc/cloudflared/')">
                             <i class="bi bi-folder"></i>
-                            Config Files
+                            <%= t('terminal.configFiles') %>
                         </button>
                     </div>
                 </div>
@@ -70,19 +70,19 @@
             <div class="card-header">
                 <h5 class="card-title mb-0">
                     <i class="bi bi-code"></i>
-                    Custom Command
+                    <%= t('terminal.customCommand') %>
                 </h5>
             </div>
             <div class="card-body">
                 <div class="input-group">
-                    <input type="text" class="form-control" id="customCommand" placeholder="Enter command (e.g., cloudflared tunnel list)" onkeypress="handleCommandKeypress(event)">
+                    <input type="text" class="form-control" id="customCommand" placeholder="<%= t('terminal.customPlaceholder') %>" onkeypress="handleCommandKeypress(event)">
                     <button type="button" class="btn btn-primary" onclick="executeCustomCommand()">
                         <i class="bi bi-play"></i>
-                        Execute
+                        <%= t('terminal.execute') %>
                     </button>
                 </div>
                 <small class="text-muted mt-2 d-block">
-                    <strong>Tip:</strong> Press Enter to execute the command
+                    <strong><%= t('terminal.tipLabel') %></strong> <%= t('terminal.tipText') %>
                 </small>
             </div>
         </div>
@@ -96,15 +96,15 @@
             <div class="card-header d-flex justify-content-between align-items-center">
                 <h5 class="card-title mb-0">
                     <i class="bi bi-terminal"></i>
-                    Command Output
+                    <%= t('terminal.outputTitle') %>
                 </h5>
                 <div>
-                    <span class="badge bg-secondary" id="commandStatus">Ready</span>
+                    <span class="badge bg-secondary" id="commandStatus"><%= t('terminal.status.ready') %></span>
                     <small class="text-muted ms-2" id="lastCommand"></small>
                 </div>
             </div>
             <div class="card-body p-0">
-                <textarea id="terminalOutput" class="form-control terminal-output" readonly rows="20" placeholder="Command output will appear here..."></textarea>
+                <textarea id="terminalOutput" class="form-control terminal-output" readonly rows="20" placeholder="<%= t('terminal.outputPlaceholder') %>"></textarea>
             </div>
         </div>
     </div>
@@ -117,28 +117,28 @@
             <div class="card-header bg-info text-white">
                 <h6 class="card-title mb-0">
                     <i class="bi bi-info-circle"></i>
-                    How to Use the Terminal
+                    <%= t('terminal.instructionsTitle') %>
                 </h6>
             </div>
             <div class="card-body">
-                <h6>Quick Start:</h6>
+                <h6><%= t('terminal.quickStart') %></h6>
                 <ol>
-                    <li>Use the <strong>Quick Commands</strong> buttons above for common tasks</li>
-                    <li>Or enter custom commands in the <strong>Custom Command</strong> field</li>
-                    <li>View command output in the <strong>Command Output</strong> area below</li>
-                    <li>Use "Clear Output" to clean the output area</li>
+                    <li><%= t('terminal.quickStep1') %></li>
+                    <li><%= t('terminal.quickStep2') %></li>
+                    <li><%= t('terminal.quickStep3') %></li>
+                    <li><%= t('terminal.quickStep4') %></li>
                 </ol>
-                
+
                 <div class="alert alert-success mt-3">
                     <i class="bi bi-lightbulb"></i>
-                    <strong>Authentication:</strong> 
-                    Click "Authenticate" button to start the Cloudflare login process. Follow the URL in the output to complete authentication.
+                    <strong><%= t('terminal.authHeading') %></strong>
+                    <%= t('terminal.authDescription') %>
                 </div>
-                
+
                 <div class="alert alert-warning mt-3">
                     <i class="bi bi-shield-exclamation"></i>
-                    <strong>Security:</strong> 
-                    Only safe, predefined commands are allowed for security reasons.
+                    <strong><%= t('terminal.securityHeading') %></strong>
+                    <%= t('terminal.securityDescription') %>
                 </div>
             </div>
         </div>
@@ -155,7 +155,7 @@ let isExecuting = false;
 // Execute a command
 function executeCommand(command) {
     if (isExecuting) {
-        showAlert('A command is already running. Please wait...', 'warning');
+        showAlert("<%= t('terminal.runningWarning') %>", 'warning');
         return;
     }
     
@@ -165,9 +165,9 @@ function executeCommand(command) {
     
     // Update UI
     isExecuting = true;
-    status.textContent = 'Running';
+    status.textContent = "<%= t('terminal.status.running') %>";
     status.className = 'badge bg-warning';
-    lastCommand.textContent = `Last: ${command}`;
+    lastCommand.textContent = `<%= t('terminal.lastCommand') %> ${command}`;
     
     // Add command to output
     const timestamp = new Date().toLocaleTimeString();
@@ -185,12 +185,12 @@ function executeCommand(command) {
     .then(response => response.json())
     .then(data => {
         if (data.success) {
-            output.value += data.output || 'Command completed successfully.';
-            status.textContent = 'Success';
+            output.value += data.output || "<%= t('terminal.commandCompleted') %>";
+            status.textContent = "<%= t('terminal.status.success') %>";
             status.className = 'badge bg-success';
         } else {
-            output.value += `Error: ${data.error || 'Command failed'}`;
-            status.textContent = 'Error';
+            output.value += `${"<%= t('terminal.errorPrefix') %>"} ${data.error || "<%= t('terminal.commandFailed') %>"}`;
+            status.textContent = "<%= t('terminal.status.error') %>";
             status.className = 'badge bg-danger';
         }
         output.value += '\n';
@@ -198,15 +198,15 @@ function executeCommand(command) {
     })
     .catch(error => {
         console.error('Command execution error:', error);
-        output.value += `Error: Failed to execute command - ${error.message}\n`;
-        status.textContent = 'Error';
+        output.value += `${"<%= t('terminal.errorPrefix') %>"} <%= t('terminal.executeFailed') %> - ${error.message}\n`;
+        status.textContent = "<%= t('terminal.status.error') %>";
         status.className = 'badge bg-danger';
         output.scrollTop = output.scrollHeight;
     })
     .finally(() => {
         isExecuting = false;
         setTimeout(() => {
-            status.textContent = 'Ready';
+            status.textContent = "<%= t('terminal.status.ready') %>";
             status.className = 'badge bg-secondary';
         }, 3000);
     });
@@ -218,7 +218,7 @@ function executeCustomCommand() {
     const command = input.value.trim();
     
     if (!command) {
-        showAlert('Please enter a command', 'warning');
+        showAlert("<%= t('terminal.enterCommand') %>", 'warning');
         return;
     }
     
@@ -240,11 +240,11 @@ function clearTerminal() {
     const lastCommand = document.getElementById('lastCommand');
     
     output.value = '';
-    status.textContent = 'Ready';
+    status.textContent = "<%= t('terminal.status.ready') %>";
     status.className = 'badge bg-secondary';
     lastCommand.textContent = '';
-    
-    showAlert('Terminal output cleared', 'success');
+
+    showAlert("<%= t('terminal.cleared') %>", 'success');
 }
 
 // Show alert messages
@@ -276,9 +276,9 @@ document.addEventListener('DOMContentLoaded', function() {
     
     // Add welcome message
     const output = document.getElementById('terminalOutput');
-    output.value = '🚀 Cloudflare Tunnel Command Terminal\n';
-    output.value += '💡 Use the Quick Commands above or enter custom commands\n';
-    output.value += '🔒 Only safe, predefined commands are allowed\n\n';
+    output.value = "<%= t('terminal.welcome') %>\n";
+    output.value += "<%= t('terminal.welcomeTip') %>\n";
+    output.value += "<%= t('terminal.welcomeSecurity') %>\n\n";
 });
 
 

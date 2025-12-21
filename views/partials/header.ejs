@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="<%= currentLanguage %>">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><%= title %></title>
+    <title><%= title || t('app.title') %></title>
     
     <!-- Bootstrap 5 CSS -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
@@ -18,7 +18,7 @@
         <div class="container">
             <a class="navbar-brand" href="/">
                 <i class="bi bi-cloud-arrow-up"></i>
-                Cloudflare Tunnel Admin
+                <%= t('app.title') %>
             </a>
             <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
                 <span class="navbar-toggler-icon"></span>
@@ -28,13 +28,19 @@
                     <li class="nav-item">
                         <a class="nav-link" href="/">
                             <i class="bi bi-house"></i>
-                            Dashboard
+                            <%= t('nav.dashboard') %>
                         </a>
                     </li>
                     <li class="nav-item">
                         <a class="nav-link" href="/terminal">
                             <i class="bi bi-terminal"></i>
-                            Terminal
+                            <%= t('nav.terminal') %>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="/settings">
+                            <i class="bi bi-gear"></i>
+                            <%= t('nav.settings') %>
                         </a>
                     </li>
                 </ul>
@@ -46,12 +52,12 @@
                                 <%= session.username %>
                             </a>
                             <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="userDropdown">
-                                <li><span class="dropdown-item-text small">Sesión iniciada</span></li>
+                                <li><span class="dropdown-item-text small"><%= t('settings.language.current') %>: <%= currentLanguage %></span></li>
                                 <li><hr class="dropdown-divider"></li>
                                 <li>
                                     <form id="logoutForm" action="/auth/logout" method="post" style="display:inline;">
                                         <button type="submit" class="dropdown-item">
-                                            <i class="bi bi-box-arrow-right"></i> Cerrar sesión
+                                            <i class="bi bi-box-arrow-right"></i> <%= t('nav.logout') %>
                                         </button>
                                     </form>
                                 </li>
@@ -62,6 +68,48 @@
             </div>
         </div>
     </nav>
+
+    <script>
+      window.appText = <%- JSON.stringify({
+        alerts: {
+          requiredFields: t('alerts.requiredFields')
+        },
+        loading: {
+          createTunnel: t('loading.createTunnel'),
+          startTunnel: t('loading.startTunnel'),
+          stopTunnel: t('loading.stopTunnel'),
+          deleteTunnel: t('loading.deleteTunnel'),
+          installCloudflared: t('loading.installCloudflared')
+        },
+        errors: {
+          createTunnel: t('errors.createTunnel'),
+          startTunnel: t('errors.startTunnel'),
+          stopTunnel: t('errors.stopTunnel'),
+          deleteTunnel: t('errors.deleteTunnel'),
+          installCloudflared: t('errors.installCloudflared'),
+          toggleAutoStart: t('errors.toggleAutoStart'),
+          logErrorPrefix: t('logs.errorPrefix'),
+          logError: t('errors.logError')
+        },
+        confirmations: {
+          deleteTunnel: t('confirm.deleteTunnel')
+        },
+        logs: {
+          start: t('logs.start'),
+          stop: t('logs.stop'),
+          connected: t('logs.connection.connected'),
+          connecting: t('logs.connection.connecting'),
+          disconnected: t('logs.connection.disconnected'),
+          lastUpdate: t('logs.lastUpdate'),
+          linesLabel: t('logs.linesLabel'),
+          startPlaceholder: t('logs.placeholder')
+        },
+        dashboard: {
+          startSuccess: t('dashboard.start'),
+          stopSuccess: t('dashboard.stop')
+        }
+      }) %>;
+    </script>
 
     <!-- Main Content -->
     <main class="container mt-4">

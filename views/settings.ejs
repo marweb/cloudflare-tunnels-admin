@@ -1,0 +1,133 @@
+<%- include('partials/header', { title: t('settings.title') }) %>
+
+<div class="row">
+  <div class="col-12">
+    <h1 class="h3 mb-4">
+      <i class="bi bi-gear"></i>
+      <%= t('settings.title') %>
+    </h1>
+  </div>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-6">
+    <div class="card shadow-sm">
+      <div class="card-body">
+        <h5 class="card-title"><%= t('settings.language') %></h5>
+        <p class="text-muted"><%= t('settings.languageDescription') %></p>
+        <div class="list-group mb-3">
+          <% languages.forEach(lang => { %>
+            <label class="list-group-item d-flex justify-content-between align-items-center">
+              <span><%= lang.name %> (<code><%= lang.code %></code>)</span>
+              <input class="form-check-input" type="radio" name="language" value="<%= lang.code %>" <%= currentLanguage === lang.code ? 'checked' : '' %>>
+            </label>
+          <% }) %>
+        </div>
+        <button class="btn btn-primary" id="saveLanguage">
+          <i class="bi bi-save"></i> <%= t('settings.save') %>
+        </button>
+        <p class="mt-3 small text-muted"><%= t('settings.language.current') %>: <strong><%= currentLanguage %></strong></p>
+        <p class="mt-2 small text-muted"><%= t('settings.translationLocation') %>: <code><%= localeDir %></code></p>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="card shadow-sm mb-3">
+      <div class="card-body">
+        <h5 class="card-title"><%= t('settings.authMethod') %></h5>
+        <p class="text-muted"><%= t('settings.authMethodDescription') %></p>
+        <div class="form-check mb-2">
+          <input class="form-check-input" type="radio" name="authMethod" id="authBrowser" value="browser" <%= authSettings.method === 'browser' ? 'checked' : '' %>>
+          <label class="form-check-label" for="authBrowser"><%= t('settings.auth.browser') %></label>
+        </div>
+        <div class="form-check mb-3">
+          <input class="form-check-input" type="radio" name="authMethod" id="authToken" value="apiToken" <%= authSettings.method === 'apiToken' ? 'checked' : '' %>>
+          <label class="form-check-label" for="authToken"><%= t('settings.auth.apiToken') %></label>
+        </div>
+        <div class="mb-3">
+          <label class="form-label" for="apiTokenInput"><%= t('settings.apiTokenLabel') %></label>
+          <input type="password" class="form-control" id="apiTokenInput" placeholder="<%= t('settings.apiTokenPlaceholder') %>" value="<%= authSettings.token || '' %>">
+          <div class="form-text"><%= t('settings.auth.safeDefault') %></div>
+        </div>
+        <button class="btn btn-primary" id="saveAuth">
+          <i class="bi bi-shield-check"></i> <%= t('settings.save') %>
+        </button>
+        <p class="mt-3 small text-muted"><%= t('settings.auth.current') %>: <strong><%= authSettings.method %></strong></p>
+      </div>
+    </div>
+
+    <div class="card shadow-sm">
+      <div class="card-body">
+        <h5 class="card-title"><%= t('settings.translationDiagnostics') %></h5>
+        <div class="d-flex gap-2 mb-3">
+          <button class="btn btn-outline-primary" id="reloadTranslations">
+            <i class="bi bi-arrow-clockwise"></i> <%= t('settings.translationReload') %>
+          </button>
+          <button class="btn btn-outline-secondary" id="runDiagnostics">
+            <i class="bi bi-clipboard-data"></i> <%= t('settings.translationDiagnostics') %>
+          </button>
+        </div>
+        <div id="diagnosticResults" class="small text-muted"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  async function postJson(url, body) {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'CSRF-Token': '<%= csrfToken %>'
+      },
+      body: JSON.stringify(body || {})
+    });
+    return response.json();
+  }
+
+  document.getElementById('saveLanguage').addEventListener('click', async () => {
+    const selected = document.querySelector('input[name="language"]:checked');
+    if (!selected) return;
+    const result = await postJson('/settings/language', { language: selected.value });
+    if (result.success) {
+      location.reload();
+    }
+  });
+
+  document.getElementById('reloadTranslations').addEventListener('click', async () => {
+    await postJson('/settings/translations/reload');
+    location.reload();
+  });
+
+  document.getElementById('runDiagnostics').addEventListener('click', async () => {
+    const res = await fetch('/settings/translations/diagnostics');
+    const data = await res.json();
+    if (!data.success) return;
+    const missing = data.diagnostics.missingKeys;
+    const unused = data.diagnostics.unusedKeys;
+    const container = document.getElementById('diagnosticResults');
+    if ((!missing || missing.length === 0) && (!unused || unused.length === 0)) {
+      container.innerHTML = "<div class=\"text-success\"><%= t('settings.diagnostics.none') %></div>";
+      return;
+    }
+    container.innerHTML = `
+      <div><strong><%= t('settings.diagnostics.missing') %>:</strong> ${missing.join(', ') || '—'}</div>
+      <div><strong><%= t('settings.diagnostics.unused') %>:</strong> ${unused.join(', ') || '—'}</div>
+    `;
+  });
+
+  document.getElementById('saveAuth').addEventListener('click', async () => {
+    const method = document.querySelector('input[name="authMethod"]:checked').value;
+    const token = document.getElementById('apiTokenInput').value;
+    const payload = { method };
+    if (method === 'apiToken') {
+      payload.token = token;
+    }
+    await postJson('/settings/auth-method', payload);
+    location.reload();
+  });
+</script>
+
+<%- include('partials/footer') %>
