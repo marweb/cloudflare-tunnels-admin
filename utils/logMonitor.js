@@ -9,8 +9,10 @@ const logger = require('./logger');
  * Provides real-time log viewing and analysis capabilities
  */
 
-const LOG_DIR = process.env.LOG_DIR || '/var/log/cloudflare-tunnel-admin';
+const LOG_DIR = process.env.LOG_DIR || path.join(process.cwd(), 'logs');
 const AUDIT_LOG_DIR = process.env.AUDIT_LOG_DIR || path.join(LOG_DIR, 'audit');
+fs.ensureDirSync(LOG_DIR);
+fs.ensureDirSync(AUDIT_LOG_DIR);
 
 /**
  * Available log files

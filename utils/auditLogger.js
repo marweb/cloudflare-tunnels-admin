@@ -8,7 +8,7 @@ const fs = require('fs-extra');
  */
 
 // Default log directory
-const LOG_DIR = process.env.LOG_DIR || '/var/log/cloudflare-tunnel-admin';
+const LOG_DIR = process.env.LOG_DIR || path.join(process.cwd(), 'logs');
 
 // Ensure audit log directory exists
 const AUDIT_LOG_DIR = process.env.AUDIT_LOG_DIR || path.join(LOG_DIR, 'audit');
