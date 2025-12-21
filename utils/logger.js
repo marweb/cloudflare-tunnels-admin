@@ -1,5 +1,6 @@
 const winston = require('winston');
 const path = require('path');
+const fs = require('fs-extra');
 
 // Define log format
 const logFormat = winston.format.combine(
@@ -22,8 +23,11 @@ const consoleFormat = winston.format.combine(
   })
 );
 
-// Default log directory
-const LOG_DIR = process.env.LOG_DIR || '/var/log/cloudflare-tunnel-admin';
+// Default log directory (use writable project-local path when not provided)
+const LOG_DIR = process.env.LOG_DIR || path.join(process.cwd(), 'logs');
+
+// Ensure log directory exists before initializing transports
+fs.ensureDirSync(LOG_DIR);
 
 // Create logger instance
 const logger = winston.createLogger({

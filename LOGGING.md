@@ -189,11 +189,11 @@ Real-time log streaming with live updates.
 ### Environment Variables
 
 ```bash
-# Log directory (default: /var/log/cloudflare-tunnel-admin)
-LOG_DIR=/var/log/cloudflare-tunnel-admin
+# Log directory (default: <project_root>/logs)
+LOG_DIR=/path/to/project/logs
 
 # Audit log directory (default: $LOG_DIR/audit)
-AUDIT_LOG_DIR=/var/log/cloudflare-tunnel-admin/audit
+AUDIT_LOG_DIR=/path/to/project/logs/audit
 
 # Log level: error, warn, info, debug (default: info)
 LOG_LEVEL=info
