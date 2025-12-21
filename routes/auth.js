@@ -15,13 +15,13 @@ const {
 router.get('/login', loginPageAccess, (req, res) => {
   try {
     res.render('login', {
-      title: 'Login - Cloudflare Tunnel Admin',
+      title: req.t('login.title'),
       error: null
     });
   } catch (error) {
     const logger = require('../utils/logger');
     logger.error('Failed to render login view:', error);
-    res.status(500).send('Error loading login page: ' + error.message);
+    res.status(500).send(req.t('errors.loginLoad', { message: error.message }));
   }
 });
 

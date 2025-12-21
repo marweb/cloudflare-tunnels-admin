@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="<%= currentLanguage %>">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><%= title %></title>
+    <title><%= title || t('app.title') %></title>
     
     <!-- Bootstrap 5 CSS -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.7/dist/css/bootstrap.min.css" rel="stylesheet">
@@ -18,7 +18,7 @@
         <div class="container">
             <a class="navbar-brand" href="/">
                 <i class="bi bi-cloud-arrow-up"></i>
-                Cloudflare Tunnel Admin
+                <%= t('app.title') %>
             </a>
             <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
                 <span class="navbar-toggler-icon"></span>
@@ -28,7 +28,7 @@
                     <li class="nav-item">
                         <a class="nav-link" href="/">
                             <i class="bi bi-house"></i>
-                            Dashboard
+                            <%= t('nav.dashboard') %>
                         </a>
                     </li>
                 </ul>
@@ -45,7 +45,7 @@
     <footer class="bg-light text-center py-3 mt-5">
         <div class="container">
             <small class="text-muted">
-                Cloudflare Tunnel Admin Panel - Built with Node.js & Express
+                <%= t('layout.footer') %>
             </small>
         </div>
     </footer>

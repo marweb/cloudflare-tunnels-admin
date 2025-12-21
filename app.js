@@ -13,6 +13,8 @@ const rateLimit = require('express-rate-limit');
 const logger = require('./utils/logger');
 const { auditFailedAuth, auditUnauthorized } = require('./utils/auditLogger');
 const { sanitizeInput, detectXSSAttempts, detectCommandInjection } = require('./middleware/sanitize');
+const { i18nMiddleware } = require('./utils/i18n');
+const startupService = require('./utils/startupService');
 
 // Import authentication middleware
 const {
@@ -26,6 +28,7 @@ const tunnelRoutes = require('./routes/tunnels');
 const apiRoutes = require('./routes/api');
 const authRoutes = require('./routes/auth');
 const logsRoutes = require('./routes/logs');
+const settingsRoutes = require('./routes/settings');
 
 const app = express();
 const server = http.createServer(app);
@@ -67,6 +70,9 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 // Initialize session middleware for authentication
 app.use(initializeSession());
 
+// Internationalization middleware
+app.use(i18nMiddleware);
+
 // Security: Input sanitization middleware
 app.use(sanitizeInput());
 
@@ -89,7 +95,7 @@ app.use(addSessionToViews);
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
   max: 5, // 5 requests per window
-  message: 'Too many login attempts, please try again later',
+  message: 'rate-limited',
   standardHeaders: true,
   legacyHeaders: false,
   handler: (req, res) => {
@@ -97,7 +103,7 @@ const authLimiter = rateLimit({
     auditAuth.rateLimited(req);
     res.status(429).json({
       success: false,
-      error: 'Too many login attempts, please try again later'
+      error: req.t('errors.rateLimitAuth')
     });
   }
 });
@@ -106,9 +112,15 @@ const authLimiter = rateLimit({
 const apiLimiter = rateLimit({
   windowMs: 1 * 60 * 1000, // 1 minute
   max: 100, // 100 requests per minute
-  message: 'Too many requests, please try again later',
+  message: 'rate-limited',
   standardHeaders: true,
-  legacyHeaders: false
+  legacyHeaders: false,
+  handler: (req, res) => {
+    res.status(429).json({
+      success: false,
+      error: req.t('errors.rateLimitApi')
+    });
+  }
 });
 
 // Static files middleware
@@ -154,7 +166,7 @@ app.use((req, res, next) => {
         });
         return res.status(403).json({
           success: false,
-          error: 'Invalid CSRF token'
+          error: req.t('errors.csrfInvalid')
         });
       }
       return next(err);
@@ -170,9 +182,10 @@ app.use((req, res, next) => {
 app.use('/auth', authLimiter, authRoutes);
 
 // Protected routes (require authentication)
-app.use('/', isAuthenticated, tunnelRoutes);
-app.use('/api', isAuthenticated, apiLimiter, apiRoutes);
+app.use('/settings', isAuthenticated, settingsRoutes);
 app.use('/logs', isAuthenticated, logsRoutes);
+app.use('/api', isAuthenticated, apiLimiter, apiRoutes);
+app.use('/', isAuthenticated, tunnelRoutes);
 
 // Socket.io connection handling
 io.on('connection', (socket) => {
@@ -289,14 +302,14 @@ app.use((err, req, res, next) => {
   });
 
   // Special handling for CSRF errors
-  if (err.code === 'EBADCSRFTOKEN') {
-    const { auditSecurity } = require('./utils/auditLogger');
-    auditSecurity.csrfInvalid(req);
-    return res.status(403).json({
-      success: false,
-      error: 'Invalid CSRF token. Please refresh the page and try again.'
-    });
-  }
+    if (err.code === 'EBADCSRFTOKEN') {
+      const { auditSecurity } = require('./utils/auditLogger');
+      auditSecurity.csrfInvalid(req);
+      return res.status(403).json({
+        success: false,
+        error: req.t('errors.csrfInvalid')
+      });
+    }
 
   // Don't leak error details in production
   const isDevelopment = process.env.NODE_ENV !== 'production';
@@ -306,14 +319,14 @@ app.use((err, req, res, next) => {
     // JSON response for API requests
     res.status(err.status || 500).json({
       success: false,
-      error: isDevelopment ? err.message : 'Internal server error',
+      error: isDevelopment ? err.message : req.t('errors.internal'),
       ...(isDevelopment && { stack: err.stack })
     });
   } else {
     // Render error page for regular requests
     res.status(err.status || 500).render('error', {
-      title: 'Error',
-      error: isDevelopment ? err : { message: 'An error occurred' },
+      title: req.t('errors.title'),
+      error: isDevelopment ? err : { message: req.t('errors.generic') },
       status: err.status || 500
     });
   }
@@ -321,7 +334,7 @@ app.use((err, req, res, next) => {
 
 // 404 handler
 app.use((req, res) => {
-  res.status(404).render('404', { title: 'Page Not Found' });
+  res.status(404).render('404', { title: req.t('errors.notFound') });
 });
 
 const PORT = process.env.PORT || 3033;
@@ -329,6 +342,11 @@ server.listen(PORT, () => {
   logger.info(`Cloudflare Tunnel Admin Panel running on port ${PORT}`);
   logger.info(`Access the panel at: http://localhost:${PORT}`);
   logger.info(`Environment: ${process.env.NODE_ENV || 'development'}`);
+
+  // Install and start the system startup service when available so auto-started tunnels survive reboots
+  startupService.ensureService().catch((error) => {
+    logger.warn('Could not ensure startup service', { error: error.message });
+  });
 });
 
 module.exports = { app, io };

@@ -73,6 +73,7 @@ const AuditEventType = {
   TUNNEL_DELETE: 'tunnel.delete',
   TUNNEL_START: 'tunnel.start',
   TUNNEL_STOP: 'tunnel.stop',
+  TUNNEL_RESTART: 'tunnel.restart',
   TUNNEL_AUTOSTART_ENABLED: 'tunnel.autostart.enabled',
   TUNNEL_AUTOSTART_DISABLED: 'tunnel.autostart.disabled',
 
@@ -190,6 +191,12 @@ const auditTunnel = {
 
   stop: (tunnelName, req) => {
     logAuditEvent(AuditEventType.TUNNEL_STOP, {
+      tunnelName
+    }, req);
+  },
+
+  restart: (tunnelName, req) => {
+    logAuditEvent(AuditEventType.TUNNEL_RESTART, {
       tunnelName
     }, req);
   },

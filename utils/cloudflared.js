@@ -4,6 +4,7 @@ const path = require('path');
 const axios = require('axios');
 const tar = require('tar');
 const os = require('os');
+const { getAuthArgs, loadAuthSettings, AUTH_METHODS } = require('./authStrategy');
 
 class CloudflaredManager {
   constructor() {
@@ -183,10 +184,37 @@ class CloudflaredManager {
 
   // Execute cloudflared command
   executeCommand(args, options = {}) {
-    return spawn(this.cloudflaredPath, args, {
+    const finalArgs = Array.isArray(args) ? [...args] : [];
+    if (this.shouldApplyAuth(finalArgs)) {
+      finalArgs.push(...getAuthArgs());
+    }
+
+    return spawn(this.cloudflaredPath, finalArgs, {
       stdio: options.stdio || 'pipe',
       ...options
     });
+  }
+
+  shouldApplyAuth(args) {
+    return Array.isArray(args) && args.includes('tunnel');
+  }
+
+  // Trigger browser-based login when using that method
+  async authenticate() {
+    const { method } = loadAuthSettings();
+    if (method === AUTH_METHODS.BROWSER) {
+      return new Promise((resolve, reject) => {
+        const process = this.executeCommand(['tunnel', 'login'], { stdio: 'inherit' });
+        process.on('close', (code) => {
+          if (code === 0) {
+            resolve(true);
+          } else {
+            reject(new Error('cloudflared login failed'));
+          }
+        });
+      });
+    }
+    return true;
   }
 
   // Get list of tunnels

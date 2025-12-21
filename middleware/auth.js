@@ -72,15 +72,16 @@ function initializeSession() {
  * Check if user is authenticated
  */
 function isAuthenticated(req, res, next) {
+  const t = req.t || ((key) => key);
   if (req.session && req.session.authenticated) {
     return next();
   }
-  
+
   // For API requests, return JSON error
   if (req.path.startsWith('/api/')) {
-    return res.status(401).json({ 
-      success: false, 
-      error: 'Authentication required',
+    return res.status(401).json({
+      success: false,
+      error: t('errors.authRequired'),
       redirectTo: '/auth/login'
     });
   }
@@ -115,11 +116,12 @@ async function authenticateUser(username, password) {
  */
 async function handleLogin(req, res) {
   const { username, password } = req.body;
+  const t = req.t || ((key, values) => key);
 
   if (!username || !password) {
     return res.status(400).json({
       success: false,
-      error: 'Username and password are required'
+      error: t('errors.loginRequired')
     });
   }
 
@@ -138,7 +140,7 @@ async function handleLogin(req, res) {
 
       res.json({
         success: true,
-        message: 'Authentication successful',
+        message: t('login.success'),
         redirectTo: '/'
       });
     } else {
@@ -149,7 +151,7 @@ async function handleLogin(req, res) {
 
       res.status(401).json({
         success: false,
-        error: 'Invalid username or password'
+        error: t('errors.invalidCredentials')
       });
     }
   } catch (error) {
@@ -160,7 +162,7 @@ async function handleLogin(req, res) {
 
     res.status(500).json({
       success: false,
-      error: 'An error occurred during login'
+      error: t('errors.loginUnexpected')
     });
   }
 }
@@ -170,13 +172,14 @@ async function handleLogin(req, res) {
  */
 function handleLogout(req, res) {
   const username = req.session?.username || 'unknown';
+  const t = req.t || ((key) => key);
 
   req.session.destroy((err) => {
     if (err) {
       logger.error('Error destroying session:', err);
       return res.status(500).json({
         success: false,
-        error: 'Failed to logout'
+        error: t('errors.logoutFailed')
       });
     }
 
@@ -192,7 +195,7 @@ function handleLogout(req, res) {
     if (req.path.startsWith('/api/')) {
       return res.json({
         success: true,
-        message: 'Logged out successfully',
+        message: t('messages.loggedOut'),
         redirectTo: '/login'
       });
     }
