@@ -144,20 +144,23 @@
             const loadingSpinner = document.querySelector('.loading-spinner');
             const btnText = document.querySelector('.btn-text');
             const submitBtn = loginForm.querySelector('button[type="submit"]');
+            const isHttpsPage = window.location.protocol === 'https:';
+            const host = window.location.host;
             
             // Focus on username field
             document.getElementById('username').focus();
             
             function buildLoginUrls() {
-                const host = window.location.host;
-                const isHttps = window.location.protocol === 'https:';
-                const primaryProtocol = isHttps ? 'https:' : 'http:';
-                const urls = [`${primaryProtocol}//${host}/auth/login`];
+                const urls = [];
 
-                // When browsers or networks automatically upgrade to HTTPS but the
-                // backend isn't serving TLS, fall back to HTTP to avoid SSL errors.
-                if (isHttps) {
+                // Prefer HTTPS when available, but keep an HTTP fallback for
+                // environments where TLS is not configured on the backend.
+                if (isHttpsPage) {
+                    urls.push(`https://${host}/auth/login`);
                     urls.push(`http://${host}/auth/login`);
+                } else {
+                    urls.push(`http://${host}/auth/login`);
+                    urls.push(`https://${host}/auth/login`);
                 }
 
                 return urls;
@@ -222,7 +225,7 @@
                     // mixed-content rules will block the request. Automatically
                     // retry by reloading the page over HTTP and let the user submit
                     // again. Prevent loops by marking the downgrade attempt.
-                    if (isHttps && !sessionStorage.getItem('downgraded-to-http')) {
+                    if (isHttpsPage && !sessionStorage.getItem('downgraded-to-http')) {
                         sessionStorage.setItem('downgraded-to-http', 'true');
                         const httpUrl = new URL(window.location.href);
                         httpUrl.protocol = 'http:';
