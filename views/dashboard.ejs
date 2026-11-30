@@ -1,238 +1,382 @@
-<%- include('partials/header', { title: title }) %>
+<%- include('partials/head', { bodyClass: 'page-dashboard' }) %>
+<a class="skip-link" href="#main">Saltar al contenido</a>
 
-<div class="row">
-    <div class="col-12">
-        <div class="d-flex justify-content-between align-items-center mb-4">
-            <h1 class="h3">
-                <i class="bi bi-speedometer2"></i>
-                Dashboard
-            </h1>
-            <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#createTunnelModal">
-                <i class="bi bi-plus-circle"></i>
-                Create Tunnel
-            </button>
-        </div>
-    </div>
-</div>
-
-<!-- Alert Messages -->
-<div id="alertContainer"></div>
-
-<!-- Cloudflared Status -->
-<% if (!cloudflaredInstalled) { %>
-<div class="row mb-4">
-    <div class="col-12">
-        <div class="alert alert-warning" role="alert">
-            <h4 class="alert-heading">
-                <i class="bi bi-exclamation-triangle"></i>
-                Cloudflared Not Installed
-            </h4>
-            <p>Cloudflared is not installed on this system. You need to install it before creating tunnels.</p>
-            <button type="button" class="btn btn-warning" onclick="installCloudflared()">
-                <i class="bi bi-download"></i>
-                Install Cloudflared
-            </button>
-        </div>
-    </div>
-</div>
-<% } else if (needsAuth) { %>
-<div class="row mb-4">
-    <div class="col-12">
-        <div class="alert alert-info" role="alert">
-            <h4 class="alert-heading">
-                <i class="bi bi-shield-lock"></i>
-                Authentication Required
-            </h4>
-            <p>Cloudflared is installed but needs to be authenticated with your Cloudflare account.</p>
-            <div class="mt-3">
-                <h6>To authenticate cloudflared:</h6>
-                <div class="row">
-                    <div class="col-md-8">
-                        <ol class="mb-3">
-                            <li><strong>Easy way:</strong> Use the built-in web terminal
-                                <a href="/terminal" class="btn btn-success btn-sm ms-2">
-                                    <i class="bi bi-terminal"></i>
-                                    Open Web Terminal
-                                </a>
-                            </li>
-                            <li><strong>Manual way:</strong> Access container shell:
-                                <code class="d-block mt-1 mb-2">docker exec -it cloudflare-tunnel-admin sh</code>
-                            </li>
-                            <li>Run the login command:
-                                <code class="d-block mt-1 mb-2">cloudflared tunnel login</code>
-                            </li>
-                            <li>Follow the URL provided to authenticate with Cloudflare</li>
-                            <li>Refresh this page after authentication</li>
-                        </ol>
-                    </div>
-                    <div class="col-md-4 text-end">
-                        <a href="/terminal" class="btn btn-success mb-2">
-                            <i class="bi bi-terminal"></i>
-                            Web Terminal
-                        </a><br>
-                        <button type="button" class="btn btn-info" onclick="window.location.reload()">
-                            <i class="bi bi-arrow-clockwise"></i>
-                            Refresh After Auth
-                        </button>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-</div>
-<% } %>
-
-<!-- Tunnels Grid -->
-<div class="row">
-    <% if (tunnels && tunnels.length > 0) { %>
-        <% tunnels.forEach(tunnel => { %>
-        <div class="col-md-6 col-lg-4 mb-4">
-            <div class="card tunnel-card">
-                <div class="card-header d-flex justify-content-between align-items-center">
-                    <h5 class="card-title mb-0">
-                        <i class="bi bi-cloud-arrow-up"></i>
-                        <%= tunnel.name %>
-                    </h5>
-                    <span class="badge <%= tunnel.active ? 'bg-success' : 'bg-secondary' %>">
-                        <%= tunnel.active ? 'Active' : 'Inactive' %>
-                    </span>
-                </div>
-                <div class="card-body">
-                    <p class="card-text">
-                        <small class="text-muted">
-                            <i class="bi bi-calendar"></i>
-                            Created: <%= tunnel.created %>
-                        </small>
-                    </p>
-                    <p class="card-text">
-                        <small class="text-muted">
-                            <i class="bi bi-hash"></i>
-                            ID: <%= tunnel.id %>
-                        </small>
-                    </p>
-                    
-                    <!-- Auto-start toggle -->
-                    <div class="form-check form-switch mb-3">
-                        <input class="form-check-input" type="checkbox" id="autoStart-<%= tunnel.name %>" 
-                               <%= tunnel.autoStart ? 'checked' : '' %>
-                               onchange="toggleAutoStart('<%= tunnel.name %>', this.checked)">
-                        <label class="form-check-label" for="autoStart-<%= tunnel.name %>">
-                            <i class="bi bi-arrow-clockwise"></i>
-                            Auto-start on restart
-                        </label>
-                    </div>
-                    
-                    <div class="btn-group w-100" role="group">
-                        <% if (tunnel.active) { %>
-                        <button type="button" class="btn btn-outline-danger btn-sm" onclick="stopTunnel('<%= tunnel.name %>')">
-                            <i class="bi bi-stop-circle"></i>
-                            Stop
-                        </button>
-                        <% } else { %>
-                        <button type="button" class="btn btn-outline-success btn-sm" onclick="startTunnel('<%= tunnel.name %>')">
-                            <i class="bi bi-play-circle"></i>
-                            Start
-                        </button>
-                        <% } %>
-                        <button type="button" class="btn btn-outline-info btn-sm" onclick="viewLogs('<%= tunnel.name %>')">
-                            <i class="bi bi-file-text"></i>
-                            Logs
-                        </button>
-                        <button type="button" class="btn btn-outline-danger btn-sm" onclick="deleteTunnel('<%= tunnel.name %>')">
-                            <i class="bi bi-trash"></i>
-                            Delete
-                        </button>
-                    </div>
-                </div>
-            </div>
-        </div>
-        <% }) %>
-    <% } else { %>
-        <div class="col-12">
-            <div class="text-center py-5">
-                <i class="bi bi-cloud-slash display-1 text-muted"></i>
-                <h3 class="mt-3 text-muted">No Tunnels Found</h3>
-                <p class="text-muted">Create your first Cloudflare tunnel to get started.</p>
-                <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#createTunnelModal">
-                    <i class="bi bi-plus-circle"></i>
-                    Create Your First Tunnel
-                </button>
-            </div>
-        </div>
+<header class="topbar">
+  <div class="container topbar__inner">
+    <a class="brand" href="/" aria-label="Cloudflare Tunnels Admin, inicio">
+      <span class="brand__mark"><svg class="icon" aria-hidden="true"><use href="#i-tunnel"></use></svg></span>
+      <span class="brand__text">Tunnels Admin</span>
+      <span class="brand__version">v<%= panelVersion %></span>
+    </a>
+    <span class="spacer"></span>
+    <span class="live" id="live-indicator" data-state="connecting" role="status" title="Conectando…">
+      <span class="live__dot" aria-hidden="true"></span>
+      <span class="live__text">Conectando…</span>
+    </span>
+    <%- include('partials/theme-toggle') %>
+    <% if (user) { %>
+    <span class="user-chip" title="Sesión iniciada como <%= user.username %>">
+      <span class="avatar" aria-hidden="true"><%= String(user.username || '?').slice(0, 1) %></span>
+      <span class="user-chip__name"><%= user.username %></span>
+    </span>
     <% } %>
-</div>
+    <button id="logout-btn" type="button" class="btn btn--ghost btn--sm" aria-label="Cerrar sesión">
+      <span class="spinner" aria-hidden="true"></span>
+      <svg class="icon" aria-hidden="true"><use href="#i-logout"></use></svg>
+      <span class="btn__label--collapse">Salir</span>
+    </button>
+  </div>
+</header>
 
-
-
-<!-- Create Tunnel Modal -->
-<div class="modal fade" id="createTunnelModal" tabindex="-1">
-    <div class="modal-dialog">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title">
-                    <i class="bi bi-plus-circle"></i>
-                    Create New Tunnel
-                </h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <form id="createTunnelForm">
-                <div class="modal-body">
-                    <div class="mb-3">
-                        <label for="tunnelName" class="form-label">Tunnel Name *</label>
-                        <input type="text" class="form-control" id="tunnelName" name="name" required 
-                               pattern="[a-zA-Z0-9-_]+" 
-                               title="Only letters, numbers, hyphens, and underscores allowed">
-                        <div class="form-text">Only letters, numbers, hyphens, and underscores allowed.</div>
-                    </div>
-                    <div class="mb-3">
-                        <label for="hostname" class="form-label">Hostname *</label>
-                        <input type="text" class="form-control" id="hostname" name="hostname" required
-                               placeholder="example.yourdomain.com">
-                        <div class="form-text">The domain that will point to your tunnel.</div>
-                    </div>
-                    <div class="mb-3">
-                        <label for="port" class="form-label">Local Port *</label>
-                        <input type="number" class="form-control" id="port" name="port" required
-                               min="1" max="65535" placeholder="8080">
-                        <div class="form-text">The local port your service is running on.</div>
-                    </div>
-                    <div class="mb-3">
-                        <label for="fallback" class="form-label">Fallback Service (Optional)</label>
-                        <input type="text" class="form-control" id="fallback" name="fallback"
-                               placeholder="http://localhost:80">
-                        <div class="form-text">Fallback service when main service is unavailable.</div>
-                    </div>
-                    <div class="form-check">
-                        <input class="form-check-input" type="checkbox" id="autoStart" name="autoStart">
-                        <label class="form-check-label" for="autoStart">
-                            Start tunnel automatically after creation
-                        </label>
-                    </div>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary">
-                        <i class="bi bi-plus-circle"></i>
-                        Create Tunnel
-                    </button>
-                </div>
-            </form>
-        </div>
+<main id="main" class="container page" tabindex="-1">
+  <section class="card status-strip" aria-label="Estado del sistema" id="system-status">
+    <div class="status-item" data-status="cloudflared">
+      <span class="status-item__icon"><svg class="icon icon--lg" aria-hidden="true"><use href="#i-cloud"></use></svg></span>
+      <span class="status-item__body">
+        <span class="status-item__label">cloudflared</span>
+        <span class="status-item__value truncate" data-ref="value"><span class="skeleton skeleton--w10ch">cargando</span></span>
+      </span>
     </div>
-</div>
-
-<!-- Loading Modal -->
-<div class="modal fade" id="loadingModal" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false">
-    <div class="modal-dialog modal-sm">
-        <div class="modal-content">
-            <div class="modal-body text-center py-4">
-                <div class="spinner-border text-primary" role="status">
-                    <span class="visually-hidden">Loading...</span>
-                </div>
-                <p class="mt-3 mb-0" id="loadingText">Processing...</p>
-            </div>
-        </div>
+    <div class="status-item" data-status="docker">
+      <span class="status-item__icon"><svg class="icon icon--lg" aria-hidden="true"><use href="#i-box"></use></svg></span>
+      <span class="status-item__body">
+        <span class="status-item__label">Docker</span>
+        <span class="status-item__value truncate" data-ref="value"><span class="skeleton skeleton--w10ch">cargando</span></span>
+      </span>
     </div>
-</div>
+    <div class="status-item" data-status="auth">
+      <span class="status-item__icon"><svg class="icon icon--lg" aria-hidden="true"><use href="#i-shield"></use></svg></span>
+      <span class="status-item__body">
+        <span class="status-item__label">Cuenta de Cloudflare</span>
+        <span class="status-item__value truncate" data-ref="value"><span class="skeleton skeleton--w10ch">cargando</span></span>
+      </span>
+    </div>
+    <div class="status-item" data-status="image">
+      <span class="status-item__icon"><svg class="icon icon--lg" aria-hidden="true"><use href="#i-layers"></use></svg></span>
+      <span class="status-item__body">
+        <span class="status-item__label">Imagen de los túneles</span>
+        <span class="status-item__value truncate mono" data-ref="value"><span class="skeleton skeleton--w10ch">cargando</span></span>
+      </span>
+    </div>
+  </section>
 
-<%- include('partials/footer') %>
+  <section class="kpis" aria-label="Resumen de túneles">
+    <div class="card kpi kpi--total">
+      <span class="kpi__label"><svg class="icon" aria-hidden="true"><use href="#i-tunnel"></use></svg>Total</span>
+      <span class="kpi__value" data-kpi="total"><span class="skeleton skeleton--w5ch">00</span></span>
+      <span class="kpi__bar" aria-hidden="true"><span data-kpi-bar="total"></span></span>
+    </div>
+    <div class="card kpi kpi--running">
+      <span class="kpi__label"><svg class="icon" aria-hidden="true"><use href="#i-activity"></use></svg>Activos</span>
+      <span class="kpi__value" data-kpi="running"><span class="skeleton skeleton--w5ch">00</span></span>
+      <span class="kpi__bar" aria-hidden="true"><span data-kpi-bar="running"></span></span>
+    </div>
+    <div class="card kpi kpi--stopped">
+      <span class="kpi__label"><svg class="icon" aria-hidden="true"><use href="#i-stop"></use></svg>Detenidos</span>
+      <span class="kpi__value" data-kpi="stopped"><span class="skeleton skeleton--w5ch">00</span></span>
+      <span class="kpi__bar" aria-hidden="true"><span data-kpi-bar="stopped"></span></span>
+    </div>
+    <div class="card kpi kpi--autostart">
+      <span class="kpi__label"><svg class="icon" aria-hidden="true"><use href="#i-power"></use></svg>Con auto-arranque</span>
+      <span class="kpi__value" data-kpi="autostart"><span class="skeleton skeleton--w5ch">00</span></span>
+      <span class="kpi__bar" aria-hidden="true"><span data-kpi-bar="autostart"></span></span>
+    </div>
+  </section>
+
+  <section class="card system-tunnel" id="system-tunnel" aria-labelledby="system-tunnel-title" hidden>
+    <div class="system-tunnel__title">
+      <span class="status-item__icon"><svg class="icon icon--lg" aria-hidden="true"><use href="#i-server"></use></svg></span>
+      <span class="status-item__body">
+        <span class="status-item__label" id="system-tunnel-title">Túnel del sistema</span>
+        <strong data-ref="name"></strong>
+      </span>
+      <span class="badge" data-ref="status"></span>
+      <span class="tag"><svg class="icon icon--sm" aria-hidden="true"><use href="#i-lock"></use></svg>Solo lectura</span>
+    </div>
+    <ul class="system-tunnel__hosts" data-ref="hosts" aria-label="Hostnames del túnel del sistema"></ul>
+  </section>
+
+  <section aria-labelledby="tunnels-title" class="stack" id="tunnels-section">
+    <div class="page-head">
+      <div>
+        <h1 id="tunnels-title">Túneles</h1>
+        <p>Cada túnel corre en su propio contenedor de Docker.</p>
+      </div>
+      <button type="button" class="btn btn--primary" id="create-btn">
+        <svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg>Nuevo túnel
+      </button>
+    </div>
+
+    <div class="toolbar" role="search">
+      <div class="input-group">
+        <svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg>
+        <label class="sr-only" for="search">Buscar túneles</label>
+        <input class="input" id="search" type="search" placeholder="Buscar por nombre o hostname" autocomplete="off" spellcheck="false">
+      </div>
+      <div class="seg" role="group" aria-label="Filtrar por estado" id="status-filter">
+        <button type="button" data-filter="all" aria-pressed="true">Todos <span class="count" data-count="all">0</span></button>
+        <button type="button" data-filter="running" aria-pressed="false">Activos <span class="count" data-count="running">0</span></button>
+        <button type="button" data-filter="stopped" aria-pressed="false">Detenidos <span class="count" data-count="stopped">0</span></button>
+        <button type="button" data-filter="not_deployed" aria-pressed="false">Sin desplegar <span class="count" data-count="not_deployed">0</span></button>
+      </div>
+      <span class="spacer"></span>
+      <button type="button" class="btn btn--icon" id="refresh-btn" aria-label="Actualizar lista" title="Actualizar">
+        <span class="spinner" aria-hidden="true"></span>
+        <svg class="icon" aria-hidden="true"><use href="#i-refresh"></use></svg>
+      </button>
+    </div>
+
+    <p class="sr-only" id="list-summary" role="status" aria-live="polite"></p>
+
+    <div class="tunnel-grid" id="tunnel-list" aria-busy="true">
+      <% for (let i = 0; i < 3; i++) { %>
+      <div class="card tunnel-card" data-skeleton aria-hidden="true">
+        <div class="tunnel-card__head">
+          <div class="tunnel-card__title"><span class="skeleton skeleton--line skeleton--w40"></span><span class="skeleton skeleton--line skeleton--w60"></span></div>
+        </div>
+        <span class="skeleton skeleton--line skeleton--w80"></span>
+        <span class="skeleton skeleton--line skeleton--w60"></span>
+        <div class="stats"><span class="stat"><span class="skeleton skeleton--line"></span></span><span class="stat"><span class="skeleton skeleton--line"></span></span><span class="stat"><span class="skeleton skeleton--line"></span></span></div>
+      </div>
+      <% } %>
+    </div>
+
+    <div class="state" id="empty-state" hidden>
+      <span class="state__icon"><svg class="icon icon--xl" aria-hidden="true"><use href="#i-tunnel"></use></svg></span>
+      <h2>Aún no hay túneles</h2>
+      <p>Crea tu primer túnel para publicar un servicio local (por ejemplo http://localhost:3000) en un dominio de Cloudflare.</p>
+      <button type="button" class="btn btn--primary" data-open-create><svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg>Crear túnel</button>
+    </div>
+
+    <div class="state" id="no-results" hidden>
+      <span class="state__icon"><svg class="icon icon--xl" aria-hidden="true"><use href="#i-search"></use></svg></span>
+      <h2>Sin resultados</h2>
+      <p>Ningún túnel coincide con la búsqueda o el filtro.</p>
+      <button type="button" class="btn" id="clear-filters">Limpiar filtros</button>
+    </div>
+
+    <div class="state state--error" id="error-state" hidden>
+      <span class="state__icon"><svg class="icon icon--xl" aria-hidden="true"><use href="#i-alert"></use></svg></span>
+      <h2>No se pudieron cargar los túneles</h2>
+      <p data-ref="message">Error de conexión con el servidor.</p>
+      <button type="button" class="btn" id="retry-btn"><svg class="icon" aria-hidden="true"><use href="#i-refresh"></use></svg>Reintentar</button>
+    </div>
+  </section>
+</main>
+
+<!-- Tunnel card template (filled with textContent from JS) -->
+<template id="tpl-tunnel-card">
+  <article class="card tunnel-card">
+    <div class="tunnel-card__head">
+      <div class="tunnel-card__title">
+        <h3 class="tunnel-card__name" data-ref="name"></h3>
+        <button type="button" class="tunnel-card__uuid" data-action="copy-uuid" data-ref="uuid" title="Copiar UUID">
+          <span data-ref="uuidText"></span><svg class="icon icon--sm" aria-hidden="true"><use href="#i-copy"></use></svg>
+        </button>
+      </div>
+      <span class="badge" data-ref="status"></span>
+    </div>
+    <ul class="routes" data-ref="routes" aria-label="Rutas"></ul>
+    <dl class="stats">
+      <div class="stat">
+        <dt class="stat__label"><svg class="icon icon--sm" aria-hidden="true"><use href="#i-activity"></use></svg>Conexiones</dt>
+        <dd class="stat__value" data-ref="connections">—</dd>
+      </div>
+      <div class="stat">
+        <dt class="stat__label"><svg class="icon icon--sm" aria-hidden="true"><use href="#i-clock"></use></svg>Activo hace</dt>
+        <dd class="stat__value" data-ref="uptime">—</dd>
+      </div>
+      <div class="stat">
+        <dt class="stat__label"><svg class="icon icon--sm" aria-hidden="true"><use href="#i-history"></use></svg>Reinicios</dt>
+        <dd class="stat__value" data-ref="restarts">—</dd>
+      </div>
+    </dl>
+    <p class="hint tunnel-card__note" data-ref="note" role="note" hidden></p>
+    <div class="tunnel-card__foot">
+      <label class="switch" data-ref="autostartLabel">
+        <input type="checkbox" role="switch" data-action="autostart" data-ref="autostart">
+        <span>Auto-arranque</span>
+      </label>
+      <div class="tunnel-card__actions" role="group" data-ref="actions">
+        <button type="button" class="btn btn--primary btn--sm" data-action="deploy"><svg class="icon" aria-hidden="true"><use href="#i-rocket"></use></svg>Desplegar</button>
+        <button type="button" class="btn btn--sm" data-action="start"><svg class="icon" aria-hidden="true"><use href="#i-play"></use></svg>Iniciar</button>
+        <button type="button" class="btn btn--sm" data-action="stop"><svg class="icon" aria-hidden="true"><use href="#i-stop"></use></svg>Detener</button>
+        <button type="button" class="btn btn--ghost btn--icon btn--sm" data-action="restart" title="Reiniciar"><svg class="icon" aria-hidden="true"><use href="#i-restart"></use></svg></button>
+        <button type="button" class="btn btn--ghost btn--icon btn--sm" data-action="logs" title="Ver logs"><svg class="icon" aria-hidden="true"><use href="#i-logs"></use></svg></button>
+        <button type="button" class="btn btn--ghost btn--icon btn--sm" data-action="edit" title="Editar rutas"><svg class="icon" aria-hidden="true"><use href="#i-edit"></use></svg></button>
+        <button type="button" class="btn btn--ghost-danger btn--icon btn--sm" data-action="delete" title="Eliminar"><svg class="icon" aria-hidden="true"><use href="#i-trash"></use></svg></button>
+      </div>
+    </div>
+  </article>
+</template>
+
+<!-- Ingress rule row template -->
+<template id="tpl-rule">
+  <li class="rule">
+    <span class="rule__index" data-ref="index" aria-hidden="true"></span>
+    <div class="field">
+      <label class="label" data-ref="hostLabel">Hostname</label>
+      <input class="input input--mono" type="text" data-ref="hostname" placeholder="app.midominio.com" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="253">
+      <p class="field-error" data-ref="hostError"></p>
+    </div>
+    <div class="field rule__service">
+      <label class="label" data-ref="serviceLabel">Servicio</label>
+      <input class="input input--mono" type="text" data-ref="service" placeholder="http://localhost:3000" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="512">
+      <div class="rule__presets" data-ref="presets" role="group">
+        <button type="button" class="chip" data-preset="http://localhost:">HTTP</button>
+        <button type="button" class="chip" data-preset="https://localhost:">HTTPS</button>
+        <button type="button" class="chip" data-preset="tcp://localhost:">TCP</button>
+        <button type="button" class="chip" data-preset="ssh://localhost:22">SSH</button>
+        <button type="button" class="chip" data-preset="http_status:404">404</button>
+      </div>
+      <p class="field-error" data-ref="serviceError"></p>
+    </div>
+    <button type="button" class="btn btn--ghost btn--icon btn--sm rule__remove" data-ref="remove"><svg class="icon" aria-hidden="true"><use href="#i-trash"></use></svg></button>
+  </li>
+</template>
+
+<!-- Create / edit tunnel drawer -->
+<dialog class="dialog dialog--drawer" id="tunnel-dialog" aria-labelledby="tunnel-dialog-title" aria-describedby="tunnel-dialog-desc">
+  <form class="dialog__form" id="tunnel-form" novalidate>
+    <div class="dialog__head">
+      <div class="dialog__head-text">
+        <h2 id="tunnel-dialog-title">Nuevo túnel</h2>
+        <p id="tunnel-dialog-desc">Se crea el túnel en Cloudflare, sus rutas DNS y un contenedor dedicado.</p>
+      </div>
+      <button type="button" class="btn btn--ghost btn--icon" data-close aria-label="Cerrar"><svg class="icon icon--lg" aria-hidden="true"><use href="#i-x"></use></svg></button>
+    </div>
+    <div class="dialog__body">
+      <div class="alert alert--danger" id="tunnel-form-error" role="alert" tabindex="-1" hidden>
+        <svg class="icon" aria-hidden="true"><use href="#i-alert-circle"></use></svg>
+        <div><strong>Revisa el formulario</strong><p data-ref="message"></p></div>
+      </div>
+      <div class="alert" id="tunnel-form-note" hidden>
+        <svg class="icon" aria-hidden="true"><use href="#i-info"></use></svg>
+        <p data-ref="noteText">El túnel se reiniciará para aplicar los cambios. Los hostnames nuevos crean su ruta DNS; los que quites no se borran de Cloudflare.</p>
+      </div>
+
+      <div class="field" id="name-field">
+        <label class="label" for="tunnel-name">Nombre del túnel</label>
+        <input class="input input--mono" id="tunnel-name" name="name" type="text" maxlength="63" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="MiApp" aria-describedby="tunnel-name-hint tunnel-name-error" required>
+        <p class="hint" id="tunnel-name-hint">Letras, números, guiones y guiones bajos; máximo 63; empieza por letra o número.</p>
+        <p class="field-error" id="tunnel-name-error"></p>
+      </div>
+
+      <div class="rules">
+        <div class="rules__head">
+          <div>
+            <span class="label" id="rules-title">Rutas (ingress)</span>
+            <p class="hint">Hostname público y servicio local al que apunta.</p>
+          </div>
+          <button type="button" class="btn btn--sm" id="add-rule"><svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg>Añadir ruta</button>
+        </div>
+        <ol class="rules" id="rules-list" aria-labelledby="rules-title"></ol>
+        <p class="hint" id="rules-limit" hidden>Has alcanzado el máximo de 50 rutas.</p>
+      </div>
+
+      <label class="switch" id="autostart-field">
+        <input type="checkbox" role="switch" id="tunnel-autostart" checked>
+        <span><strong>Auto-arranque</strong> — iniciar ahora y cada vez que arranque el servidor</span>
+      </label>
+
+      <details class="preview">
+        <summary>Vista previa de la configuración</summary>
+        <pre id="yaml-preview"></pre>
+      </details>
+    </div>
+    <div class="dialog__foot">
+      <span class="hint" id="tunnel-form-hint">Ctrl + Enter para guardar</span>
+      <button type="button" class="btn" data-close>Cancelar</button>
+      <button type="submit" class="btn btn--primary" id="tunnel-submit">
+        <span class="spinner" aria-hidden="true"></span>
+        <svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg>
+        <span data-ref="label">Crear túnel</span>
+      </button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Delete confirmation -->
+<dialog class="dialog" id="delete-dialog" aria-labelledby="delete-dialog-title" aria-describedby="delete-dialog-desc">
+  <form class="dialog__form" id="delete-form" novalidate>
+    <div class="dialog__head">
+      <div class="dialog__head-text">
+        <h2 id="delete-dialog-title">Eliminar túnel</h2>
+        <p id="delete-dialog-desc">Esta acción no se puede deshacer.</p>
+      </div>
+      <button type="button" class="btn btn--ghost btn--icon" data-close aria-label="Cerrar"><svg class="icon icon--lg" aria-hidden="true"><use href="#i-x"></use></svg></button>
+    </div>
+    <div class="dialog__body">
+      <div class="alert alert--danger" id="delete-error" role="alert" hidden>
+        <svg class="icon" aria-hidden="true"><use href="#i-alert-circle"></use></svg>
+        <p data-ref="message"></p>
+      </div>
+      <p>Se eliminará <strong data-ref="name"></strong> por completo:</p>
+      <ul class="checklist">
+        <li><svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>El contenedor del túnel</li>
+        <li><svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>El túnel en tu cuenta de Cloudflare</li>
+        <li><svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>Su archivo de configuración y sus credenciales</li>
+      </ul>
+      <div class="alert alert--warning" id="delete-dns" hidden>
+        <svg class="icon" aria-hidden="true"><use href="#i-alert"></use></svg>
+        <div><strong>Los registros DNS no se borran automáticamente.</strong> Elimínalos a mano en Cloudflare:<ul data-ref="hosts"></ul></div>
+      </div>
+      <div class="field">
+        <label class="label" for="delete-confirm">Escribe <strong class="mono" data-ref="name2"></strong> para confirmar</label>
+        <input class="input input--mono" id="delete-confirm" type="text" autocomplete="off" autocapitalize="none" spellcheck="false">
+      </div>
+    </div>
+    <div class="dialog__foot">
+      <button type="button" class="btn" data-close>Cancelar</button>
+      <button type="submit" class="btn btn--danger" id="delete-submit" disabled>
+        <span class="spinner" aria-hidden="true"></span>
+        <svg class="icon" aria-hidden="true"><use href="#i-trash"></use></svg>
+        Eliminar definitivamente
+      </button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Logs viewer -->
+<dialog class="dialog dialog--wide" id="logs-dialog" aria-labelledby="logs-dialog-title">
+  <div class="dialog__head">
+    <div class="dialog__head-text">
+      <h2 id="logs-dialog-title">Logs de <span data-ref="name"></span></h2>
+      <p>Últimas líneas del contenedor y transmisión en vivo.</p>
+    </div>
+    <button type="button" class="btn btn--ghost btn--icon" data-close aria-label="Cerrar logs"><svg class="icon icon--lg" aria-hidden="true"><use href="#i-x"></use></svg></button>
+  </div>
+  <div class="logs-toolbar">
+    <div class="input-group">
+      <svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg>
+      <label class="sr-only" for="logs-filter">Filtrar líneas</label>
+      <input class="input" id="logs-filter" type="search" placeholder="Filtrar líneas" autocomplete="off" spellcheck="false">
+    </div>
+    <label class="sr-only" for="logs-lines">Líneas a cargar</label>
+    <select class="select" id="logs-lines">
+      <option value="200" selected>200 líneas</option>
+      <option value="500">500 líneas</option>
+      <option value="1000">1000 líneas</option>
+      <option value="2000">2000 líneas</option>
+    </select>
+    <span class="spacer"></span>
+    <button type="button" class="btn btn--sm" id="logs-pause" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-pause"></use></svg><span data-ref="label">Pausar</span></button>
+    <button type="button" class="btn btn--sm" id="logs-autoscroll" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#i-scroll-down"></use></svg>Auto-scroll</button>
+    <button type="button" class="btn btn--ghost btn--icon btn--sm" id="logs-reload" aria-label="Recargar logs" title="Recargar"><span class="spinner" aria-hidden="true"></span><svg class="icon" aria-hidden="true"><use href="#i-refresh"></use></svg></button>
+    <button type="button" class="btn btn--ghost btn--icon btn--sm" id="logs-clear" aria-label="Limpiar vista" title="Limpiar vista"><svg class="icon" aria-hidden="true"><use href="#i-ban"></use></svg></button>
+    <button type="button" class="btn btn--ghost btn--icon btn--sm" id="logs-download" aria-label="Descargar logs" title="Descargar"><svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg></button>
+  </div>
+  <div class="logs-view" id="logs-view" role="log" aria-live="off" aria-label="Líneas de log" tabindex="0"></div>
+  <div class="logs-status">
+    <span class="badge" id="logs-stream-badge">Conectando</span>
+    <span id="logs-count">0 líneas</span>
+    <span class="spacer"></span>
+    <span id="logs-note" class="muted"></span>
+  </div>
+</dialog>
+
+<div class="toasts" id="toasts" aria-live="polite" aria-relevant="additions" role="region" aria-label="Notificaciones"></div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script type="module" src="/js/dashboard.mjs?v=<%= assetVersion %>"></script>
+<%- include('partials/foot') %>

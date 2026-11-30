@@ -1,51 +1,39 @@
+# Used by Dokploy. Each tunnel runs in its own `cftunnel-*` container created by
+# the panel with restart policy `unless-stopped`, so Docker brings tunnels back
+# after a server reboot even if this panel is down.
 services:
   cloudflare-tunnel-admin:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: cloudflare-tunnel-admin
-    ports:
-      - "3033:3033"
+    container_name: cloudflare-tunnel-admin # do not change: used to autodetect the credentials volume
+    env_file:
+      - path: .env
+        required: false
     environment:
-      - NODE_ENV=production
-      - PORT=3033
-    volumes:
-      # Mount host systemd and cloudflared directories for tunnel management
-      - /etc/cloudflared:/etc/cloudflared:rw
-      - /etc/systemd/system:/etc/systemd/system:rw
-      - /var/log:/var/log:rw
-      # Mount Docker socket for container management (if needed)
-      - /var/run/docker.sock:/var/run/docker.sock:ro
-      # Mount systemctl for service management
-      - /bin/systemctl:/bin/systemctl:ro
-      - /usr/bin/systemctl:/usr/bin/systemctl:ro
-      # Persist Cloudflare credentials between deployments (appuser home directory)
-      - cloudflared_credentials:/home/appuser/.cloudflared:rw
-    privileged: true
+      NODE_ENV: production
+    # Host networking: the panel and the tunnels reach services at localhost:PORT.
     network_mode: host
+    # GID of the host `docker` group, to use /var/run/docker.sock as non-root.
+    group_add:
+      - "${DOCKER_GID:-984}"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /etc/cloudflared:/etc/cloudflared
+      - cloudflared_credentials:/home/appuser/.cloudflared
     restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:3033/"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 40s
-    labels:
-      - "traefik.enable=true"
-      - "traefik.http.routers.tunnel-admin.rule=Host(`tunnel-admin.localhost`)"
-      - "traefik.http.services.tunnel-admin.loadbalancer.server.port=3333"
-
-  # Optional: Redis for session storage (if you want to add sessions later)
-  # redis:
-  #   image: redis:7-alpine
-  #   container_name: tunnel-admin-redis
-  #   restart: unless-stopped
-  #   volumes:
-  #     - redis_data:/data
-  #   command: redis-server --appendonly yes
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
 volumes:
-  # Persistent volume for Cloudflare credentials
+  # No fixed `name:`: Dokploy names it <project>_cloudflared_credentials, which
+  # keeps the existing credentials (cert.pem and <uuid>.json files).
   cloudflared_credentials:
-  # Optional: Redis data (if you want to add sessions later)
-  # redis_data:

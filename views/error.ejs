@@ -1,0 +1,14 @@
+<%- include('partials/head', { bodyClass: 'page-error' }) %>
+<% const code = typeof status !== 'undefined' ? status : 500; %>
+<main class="error-page" id="main">
+  <div class="error-page__inner">
+    <span class="error-page__code" aria-hidden="true"><%= code %></span>
+    <h1><%= code >= 500 ? 'Algo salió mal' : 'No se pudo completar la solicitud' %></h1>
+    <p><%= typeof message !== 'undefined' && message ? message : 'Error interno del servidor' %></p>
+    <div class="error-page__actions">
+      <a class="btn btn--primary" href="/"><svg class="icon" aria-hidden="true"><use href="#i-arrow-left"></use></svg>Volver al panel</a>
+      <a class="btn" href="/login">Iniciar sesión</a>
+    </div>
+  </div>
+</main>
+<%- include('partials/foot') %>

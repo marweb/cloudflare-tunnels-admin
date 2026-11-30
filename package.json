@@ -1,27 +1,35 @@
 {
   "name": "cloudflare-tunnel-admin",
-  "version": "1.0.0",
-  "description": "Web panel for managing Cloudflare tunnels on Ubuntu Linux",
-  "main": "app.js",
-  "scripts": {
-    "start": "node app.js",
-    "dev": "nodemon app.js"
-  },
-  "keywords": ["cloudflare", "tunnel", "admin", "web", "panel"],
-  "author": "",
+  "version": "2.0.0",
+  "description": "Panel web para administrar túneles de Cloudflare como contenedores Docker",
+  "main": "src/server.js",
+  "private": true,
   "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test --test-concurrency=1 'test/**/*.test.js'",
+    "lint": "eslint ."
+  },
   "dependencies": {
-    "express": "^4.18.2",
-    "ejs": "^3.1.9",
-    "socket.io": "^4.7.2",
-    "yaml": "^2.3.2",
-    "fs-extra": "^11.1.1",
-    "axios": "^1.5.0",
-    "tar": "^6.1.15",
-    "express-session": "^1.17.3",
-    "dotenv": "^16.3.1"
+    "bcryptjs": "^2.4.3",
+    "dockerode": "^5.0.1",
+    "ejs": "^3.1.10",
+    "express": "^4.21.2",
+    "express-rate-limit": "^7.5.0",
+    "express-session": "^1.18.1",
+    "helmet": "^8.0.0",
+    "memorystore": "^1.6.7",
+    "socket.io": "^4.8.1",
+    "yaml": "^2.6.1"
   },
   "devDependencies": {
-    "nodemon": "^3.0.1"
+    "@eslint/js": "^9.17.0",
+    "eslint": "^9.17.0",
+    "globals": "^15.14.0",
+    "socket.io-client": "^4.8.1",
+    "supertest": "^7.0.0"
   }
 }
