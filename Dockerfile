@@ -1,86 +1,43 @@
-# Use Ubuntu 22.04 as base image for better systemd support
-FROM ubuntu:22.04
+# syntax=docker/dockerfile:1
 
-# Set environment variables
-ENV NODE_VERSION=18.17.1
-ENV DEBIAN_FRONTEND=noninteractive
-ENV PORT=3033
-
-# Install system dependencies
-RUN apt-get update && apt-get install -y \
-    curl \
-    wget \
-    sudo \
-    systemd \
-    systemd-sysv \
-    ca-certificates \
-    gnupg \
-    lsb-release \
-    procps \
-    && rm -rf /var/lib/apt/lists/*
-
-# Install Node.js
-RUN curl -fsSL https://deb.nodesource.com/setup_18.x | bash - \
-    && apt-get install -y nodejs
-
-# Create app directory
+# ---- dependencies --------------------------------------------------------
+FROM node:22-bookworm-slim AS deps
 WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
 
-# Copy package files
-COPY package*.json ./
+# ---- runtime -------------------------------------------------------------
+FROM node:22-bookworm-slim
+ENV NODE_ENV=production \
+    PORT=3033 \
+    HOME=/home/appuser \
+    CONFIG_DIR=/etc/cloudflared \
+    CREDENTIALS_DIR=/home/appuser/.cloudflared \
+    SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
 
-# Install dependencies
-RUN npm install --only=production
+# cloudflared CLI (create/list/route/delete); tunnels themselves run in their own containers.
+COPY --from=cloudflare/cloudflared:2026.11.2 /usr/local/bin/cloudflared /usr/local/bin/cloudflared
+# node:22-bookworm-slim has no CA store; without it every cloudflared API call
+# fails with "x509: certificate signed by unknown authority".
+COPY --from=cloudflare/cloudflared:2026.11.2 /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 
-# Copy application code
-COPY . .
+# Non-root user: the image's `node` user (uid/gid 1000). HOME=/home/appuser keeps
+# the credentials path identical to v1 (volume mounted at /home/appuser/.cloudflared).
+RUN mkdir -p /home/appuser/.cloudflared /etc/cloudflared \
+ && chown -R node:node /home/appuser /etc/cloudflared \
+ && chmod 700 /home/appuser/.cloudflared
 
-# Debug: Check what was copied
-RUN echo "=== Checking copied files ===" && ls -la /app/
+WORKDIR /app
+COPY --from=deps --chown=node:node /app/node_modules ./node_modules
+COPY --chown=node:node package.json ./
+COPY --chown=node:node src ./src
+COPY --chown=node:node views ./views
+COPY --chown=node:node public ./public
 
-# Ensure public directory exists and has correct permissions
-RUN if [ -d "/app/public" ]; then \
-        echo "Public directory found, setting permissions..." && \
-        chmod -R 755 /app/public/ && \
-        ls -la /app/public/; \
-    else \
-        echo "Public directory not found, creating it..." && \
-        mkdir -p /app/public/css /app/public/js && \
-        echo "Created empty public directory structure"; \
-    fi
-
-# Make startup script executable
-RUN chmod +x docker-start.sh
-
-# Create necessary directories with proper permissions
-RUN mkdir -p /etc/cloudflared \
-    && mkdir -p /etc/systemd/system \
-    && mkdir -p /var/log/cloudflared \
-    && chmod 755 /etc/cloudflared \
-    && chmod 755 /etc/systemd/system
-
-# Create a non-root user for the app but with sudo privileges
-RUN useradd -m -s /bin/bash appuser \
-    && usermod -aG sudo appuser \
-    && echo 'appuser ALL=(ALL) NOPASSWD:ALL' >> /etc/sudoers
-
-# Change ownership of app directory
-RUN chown -R appuser:appuser /app
-
-# Create and set permissions for appuser .cloudflared directory
-RUN mkdir -p /home/appuser/.cloudflared \
-    && chown -R appuser:appuser /home/appuser/.cloudflared \
-    && chmod 700 /home/appuser/.cloudflared
-
-# Switch to app user
-USER appuser
-
-# Expose port
+USER node
 EXPOSE 3033
 
-# Health check
-HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-    CMD curl -f http://localhost:3033/ || exit 1
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+  CMD ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.PORT||3033)+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
 
-# Start the application using the startup script
-CMD ["./docker-start.sh"]
+CMD ["node", "src/server.js"]
